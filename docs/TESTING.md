@@ -11,9 +11,7 @@ Run before the demo video and before the live pitch. About 20 minutes. Tick each
 ## A. Landing and partners (1 min)
 
 - [ ] `localhost:5173` shows the headline "Every guest problem has one baton…" and three cards: Talk to Arbio, Ops console, Radar.
-- [ ] The partner strip at the bottom shows Gemini, Vonage, Gradium, ClickHouse and Aikido.
-- [ ] Each live partner shows **live**. Gemini lists `gemini-decision-1`, `gemini-4-carbon` and `gemini-4-neon`.
-- [ ] ClickHouse shows **live** once `CLICKHOUSE_PASSWORD` is set (restart `npm run dev` after editing `.env`).
+- [ ] No partner list on the landing page (partners are described in the README).
 
 ## B. Staff login with 2FA (Vonage) (1 min)
 

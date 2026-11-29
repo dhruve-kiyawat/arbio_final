@@ -1,17 +1,8 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, MessageCircle, LayoutGrid, Radar, Smartphone } from "lucide-react";
 import { Logo } from "../components/ui";
-import { useData } from "../lib/api";
 
 export default function Landing() {
-  const { data: integ } = useData<any>("/api/integrations");
-  const items = [
-    { k: "gemini", name: "Google Gemini", what: "Decision 1 triages every guest message as calibrated probabilities (low confidence → a person). Gemini 4 writes replies in the guest's language and runs the copilot.", on: integ?.gemini?.enabled, extra: integ?.gemini?.enabled ? `triage ${integ.gemini.decisionModel || "-"} · replies + copilot ${integ.gemini.fastModel} · handover ${integ.gemini.model}` : undefined },
-    { k: "vonage", name: "Vonage Verify", what: "2FA for staff login and before the agent reveals a door or key box code to a guest.", on: integ?.vonage?.enabled, extra: integ?.vonage?.enabled && !integ?.vonage?.staffPhone ? "public demo: codes appear on screen" : undefined },
-    { k: "gradium", name: "Gradium voice", what: "Guests can talk to the agent: realtime speech-to-text and a natural voice back.", on: integ?.gradium?.enabled },
-    { k: "clickhouse", name: "ClickHouse", what: "Every case change, baton hand-over, message and triage is streamed in; Insights computes who held the baton with window functions.", on: integ?.clickhouse?.ready },
-    { k: "aikido", name: "Aikido", what: "Repository scanned for secrets, SAST, dependencies and licences. npm audit: 0 vulnerabilities.", on: true, extra: "static scan · repo arbio_final" },
-  ];
   return (
     <div className="landing">
       <div className="landing-top">
@@ -50,18 +41,6 @@ export default function Landing() {
           <p style={{ opacity: 0.8 }}>A dying lock battery before a midnight arrival. A double booking. A door code that only changed in an email. Found in the data at 10:00.</p>
           <span className="go">See what it found <ArrowRight size={14} /></span>
         </Link>
-      </div>
-      <div className="integr">
-        {items.map((i) => (
-          <div key={i.k}>
-            <div className="row between">
-              <span className="label-ink">{i.name}</span>
-              <span className={`chip ${i.on ? "chip-green" : ""}`}>{i.on ? "live" : "fallback"}</span>
-            </div>
-            <p className="small ink2 mt-8">{i.what}</p>
-            {i.extra && <p className="tiny muted mt-4 mono">{i.extra}</p>}
-          </div>
-        ))}
       </div>
       <div style={{ marginTop: "auto", borderTop: "1px solid var(--line)", padding: "18px clamp(20px,4vw,40px)" }} className="row between">
         <span className="label">All data is the invented Arbio data pack · snapshot Sat 28.11.2026 10:00</span>
