@@ -174,8 +174,13 @@ function Tasks({ c, now, reload }: { c: any; now: number; reload: () => void }) 
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [nt, setNt] = useState({ title: "", team: "pm", assignee: "", dueInHours: 2 });
+  const [stepUp, setStepUp] = useState<{ t: any; body: any; to: string; demoCode?: string; amount: number } | null>(null);
   async function patch(t: any, body: any) {
-    try { await api(`/api/ops/task/${t.id}`, { method: "PATCH", body }); reload(); } catch (e: any) { toast(e.message); }
+    try { await api(`/api/ops/task/${t.id}`, { method: "PATCH", body }); reload(); }
+    catch (e: any) {
+      if (e.status === 428 && e.data?.stepUp) setStepUp({ t, body, to: e.data.to, demoCode: e.data.demoCode, amount: e.data.amount });
+      else toast(e.message);
+    }
   }
   const order: Record<string, number> = { in_progress: 0, todo: 1, blocked: 2, done: 3, cancelled: 4 };
   const tasks = [...c.tasks].sort((a, b) => order[a.status] - order[b.status] || (a.due ?? 0) - (b.due ?? 0));
@@ -224,6 +229,7 @@ function Tasks({ c, now, reload }: { c: any; now: number; reload: () => void }) 
           </div>
         );
       })}
+      {stepUp && <StepUp s={stepUp} onClose={() => setStepUp(null)} onDone={() => { setStepUp(null); reload(); toast("Approved with 2FA"); }} />}
       {!adding ? (
         <button className="btn btn-ghost btn-sm mt-12" onClick={() => setAdding(true)}><Plus size={14} />Add work order</button>
       ) : (
@@ -242,6 +248,35 @@ function Tasks({ c, now, reload }: { c: any; now: number; reload: () => void }) 
         </form>
       )}
     </div>
+  );
+}
+
+/** Step-up 2FA: approving money above the GC limit needs a fresh Vonage code. */
+function StepUp({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setErr("");
+    try { await api(`/api/ops/task/${s.t.id}`, { method: "PATCH", body: { ...s.body, otp: code } }); onDone(); }
+    catch (e: any) { setErr(e.message); setCode(""); } finally { setBusy(false); }
+  }
+  return (
+    <>
+      <div className="sheet-backdrop" onClick={onClose} />
+      <form className="modal-card" onSubmit={submit} role="dialog" aria-label="Confirm approval">
+        <span className="eyebrow">Step-up verification</span>
+        <h3 className="h3 mt-8">Approve {s.amount} € above your limit</h3>
+        <p className="small ink2 mt-8">This is more than Guest Communication may give alone ({"<"}= 120 € / 15% of the stay). Confirm it is you: {s.demoCode ? <>demo code <b className="mono">{s.demoCode}</b></> : <>Vonage sent an SMS to <b className="mono">{s.to}</b> (a call follows if you don't enter it).</>}</p>
+        <input className="input otp mt-12" autoFocus inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+        {err && <p className="small mt-8" style={{ color: "var(--red)" }}>{err}</p>}
+        <div className="row mt-12">
+          <button className="btn btn-primary" disabled={busy || code.length < 4}>{busy ? <Spinner /> : <ShieldAlert size={14} />}Confirm approval</button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+    </>
   );
 }
 

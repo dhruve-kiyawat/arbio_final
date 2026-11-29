@@ -221,6 +221,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .quick button:hover { background: var(--bg-2); }
 .otp-card { margin: 0 16px 10px; padding: 14px; border-radius: 16px; background: var(--brand); color: #121212; }
 .otp-card .input { background: #fff; color: #121212; border-color: rgba(18,18,18,0.3); }
+.modal-card { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); background: var(--bg); border-radius: 20px; padding: 24px; box-shadow: 0 24px 64px rgba(0,0,0,0.3); }
 .msg-photo { display: block; width: 100%; max-width: 240px; border-radius: 12px; margin-bottom: 6px; }
 .photo-pending { margin: 0 16px 8px; padding: 8px; border-radius: 12px; background: var(--bg-2); display: flex; gap: 10px; align-items: center; }
 .photo-pending img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }

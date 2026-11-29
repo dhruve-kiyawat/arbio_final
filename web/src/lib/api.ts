@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public data: any = {}) { super(message); }
 }
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: any } = {}): Promise<T> {
@@ -12,7 +12,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     credentials: "same-origin",
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, j.error || `HTTP ${r.status}`);
+  if (!r.ok) throw new ApiError(r.status, j.error || `HTTP ${r.status}`, j);
   return j as T;
 }
 

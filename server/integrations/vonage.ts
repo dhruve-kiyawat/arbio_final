@@ -10,6 +10,7 @@ type Pending = { requestId?: string; demoCode?: string; to: string; tries: numbe
 const pending = new Map<string, Pending>();
 
 export const vonageEnabled = () => !!(process.env.VONAGE_API_KEY && process.env.VONAGE_API_SECRET);
+const purposeLocale = (_purpose: string) => (process.env.VONAGE_LOCALE || "en-gb").toLowerCase();
 
 const auth = () => "Basic " + Buffer.from(`${process.env.VONAGE_API_KEY}:${process.env.VONAGE_API_SECRET}`).toString("base64");
 const mask = (n: string) => (n ? `+${n.slice(0, 2)} ••• ${n.slice(-3)}` : "demo");
@@ -32,8 +33,11 @@ export async function startVerification(key: string, kind: "staff" | "guest", pu
     body: JSON.stringify({
       brand: (process.env.VONAGE_BRAND || "Arbio").slice(0, 18),
       code_length: 6,
-      channel_timeout: 120,
-      workflow: [{ channel: "sms", to }],
+      // SMS first; if the code is not entered within 60s, Vonage calls and reads it out
+      // (a guest in a dark staircase with 8% battery may not see the SMS)
+      channel_timeout: 60,
+      locale: purposeLocale(purpose),
+      workflow: process.env.VONAGE_VOICE_FALLBACK === "0" ? [{ channel: "sms", to }] : [{ channel: "sms", to }, { channel: "voice", to }],
     }),
   });
   const j: any = await r.json().catch(() => ({}));

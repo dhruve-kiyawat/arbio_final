@@ -404,6 +404,35 @@ ops.patch("/task/:id", wrap(async (req, res) => {
   if (str(result)) patch.result = str(result, 400);
   if (str(assignee)) patch.assignee = str(assignee, 80);
   if (str(blockedReason)) patch.blockedReason = str(blockedReason, 200);
+
+  // Step-up 2FA: money above Guest Communication's limit needs a fresh second factor (Vonage Verify)
+  const c = caseById(t.caseId)!;
+  const money = t.rule === "G1.compensation" && patch.chosen && patch.chosen !== "none" && c.compensation;
+  if (money) {
+    const amount = patch.chosen === "smaller" ? Math.round(c.compensation!.suggestedEur * 0.6) : c.compensation!.suggestedEur;
+    const total = resById(c.primaryReservationId)?.totalPrice || 0;
+    const pct = total ? (amount / total) * 100 : 0;
+    const aboveLimit = amount > COMPENSATION.gcMaxEur || pct > COMPENSATION.gcMaxPctOfStay;
+    if (aboveLimit) {
+      const key = `stepup:${staffOf(req)!.email}:${t.id}`;
+      const otp = str(req.body?.otp, 12);
+      if (!otp) {
+        const v = await startVerification(key, "staff", "approve_compensation");
+        timeline(c, { actor: "Vonage Verify", kind: "note", text: `Step-up 2FA requested from ${who} to approve ${amount} EUR (above the GC limit)`, why: "Money above limits needs a second factor at the moment of approval" });
+        changed();
+        return res.status(428).json({ stepUp: true, to: v.to, demoCode: v.demoCode, amount, error: "Step-up verification required" });
+      }
+      const ok = await checkVerification(key, otp);
+      if (!ok.ok) {
+        timeline(c, { actor: "Vonage Verify", kind: "note", text: `Step-up 2FA failed for ${who}: ${ok.error}` });
+        changed();
+        return res.status(401).json({ error: ok.error || "Code not accepted" });
+      }
+      timeline(c, { actor: who, kind: "note", text: `Approved ${amount} EUR above the GC limit, confirmed with step-up 2FA (Vonage Verify)`, why: "Logged with identity proof for Guest Experience / Finance" });
+    }
+    c.compensation!.offeredEur = amount;
+  }
+
   // when a hold task is completed by a person, put the hold in the calendar too
   setTask(t, patch, who);
   if (patch.status === "done" && t.tags.some((g) => g.startsWith("hold:"))) {
