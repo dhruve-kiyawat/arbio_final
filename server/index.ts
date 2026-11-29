@@ -16,7 +16,8 @@ import { advanceTo, replayStatus, allEvents, catchUpInbox } from "./replay.js";
 import { copilotFor, caseBrief, draftReply, liveAssist } from "./copilot.js";
 import { initLLM, llmStatus, llmText } from "./llm.js";
 import { startVerification, checkVerification, vonageEnabled } from "./integrations/vonage.js";
-import { tavilySearch, tavilyEnabled } from "./integrations/tavily.js";
+import { tavilySearch, tavilyEnabled, tavilyMode } from "./integrations/tavily.js";
+import { clickhouseEnabled, clickhouseStatus, initClickHouse, newRun, chInsights } from "./integrations/clickhouse.js";
 import { gradiumToken, gradiumTTS, gradiumEnabled, VOICES } from "./integrations/gradium.js";
 import type { Case } from "./types.js";
 import { getPhoto, resetPhotos, ALLOWED_MIME } from "./vision.js";
@@ -37,6 +38,7 @@ function boot() {
   resetWorld();
   resetRadar();
   resetPhotos();
+  newRun(); // a fresh ClickHouse run id per reset, so replays never mix
   aiResolved.length = 0;
   ingestInbox();
   runRadar();
@@ -70,8 +72,7 @@ app.use(
 const smallJson = express.json({ limit: "64kb" });
 const photoJson = express.json({ limit: "4mb" });
 app.use((req, res, next) => (/^\/api\/guest\/[^/]+\/message$/.test(req.path) ? photoJson : smallJson)(req, res, next));
-app.use("/api", rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }));
-const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false });
+app.use("/api", rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }));const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false });
 const guestLimiter = rateLimit({ windowMs: 60_000, limit: 40, standardHeaders: "draft-7", legacyHeaders: false });
 
 const str = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -178,7 +179,8 @@ app.get("/api/integrations", (_req, res) =>
     gemini: { enabled: llmStatus().enabled, model: llmStatus().model, fastModel: llmStatus().fastModel, decisionModel: llmStatus().decisionModel, error: llmStatus().error, calls: llmStatus().calls, decisions: llmStatus().decisions, lastMs: llmStatus().lastMs, lastDecisionMs: llmStatus().lastDecisionMs },
     vonage: { enabled: vonageEnabled(), staffPhone: !!process.env.STAFF_2FA_PHONE, guestPhone: !!process.env.GUEST_2FA_PHONE },
     gradium: { enabled: gradiumEnabled() },
-    tavily: { enabled: tavilyEnabled() },
+    tavily: { enabled: tavilyEnabled(), mode: tavilyMode() },
+    clickhouse: { enabled: clickhouseEnabled(), ...clickhouseStatus() },
   }));
 
 /** Demo guest links (mock data only). */
@@ -344,7 +346,7 @@ ops.get("/case/:id", (req, res) => {
 
 ops.get("/photo/:id", (req, res) => sendPhoto(res, req.params.id));
 
-ops.get("/insights", (_req, res) => res.json(insights()));
+ops.get("/insights", wrap(async (_req, res) => res.json({ ...insights(), clickhouse: await chInsights(world.now) })));
 ops.post("/handover", wrap(async (req, res) => res.json(await shiftHandover(Math.max(1, Math.min(24, Number(req.body?.hours) || 12))))));
 ops.post("/case/:id/own", (req, res) => {
   const c = caseById(req.params.id);
@@ -542,6 +544,6 @@ if (fs.existsSync(dist)) {
   app.get(/^\/(?!api).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
-initLLM().finally(() => {
+Promise.all([initLLM(), initClickHouse()]).finally(() => {
   app.listen(PORT, () => console.log(`[baton] API on http://localhost:${PORT} · snapshot ${new Date(world.now).toISOString()} · ${world.cases.length} cases`));
 });

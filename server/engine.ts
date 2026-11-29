@@ -3,6 +3,7 @@
 import type { Case, Task, Priority, TeamKey, Scope, TimelineEntry, TaskStatus } from "./types.js";
 import { world, nextId, log, addCase, addTask, tasksOf, resById, unitById, guestName, hhmm, dayLabel, caseById } from "./store.js";
 import { slaDue, PRIORITY_ORDER, TEAMS } from "./playbook/ontology.js";
+import { track } from "./integrations/clickhouse.js";
 
 type Listener = () => void;
 const listeners: Listener[] = [];
@@ -16,6 +17,7 @@ export const setTaskHook = (fn: typeof taskHook) => (taskHook = fn);
 export function timeline(c: Case, e: Omit<TimelineEntry, "at"> & { at?: number }) {
   c.timeline.push({ at: e.at ?? world.now, ...e });
   c.updatedAt = world.now;
+  track({ sim: e.at ?? world.now, kind: `case_${e.kind}`, caseId: c.id, caseType: c.type, priority: c.priority, team: c.baton?.team, actor: e.actor, text: e.text, why: e.why });
 }
 
 export function scopeFor(level: Scope["level"], opts: { unitIds?: string[]; reservationIds?: string[]; label?: string }): Scope {
@@ -153,8 +155,10 @@ export function recomputeBaton(c: Case) {
     const last = log[log.length - 1];
     const lastWasClosed = last?.team === "closed";
     const changedHolder = !last || last.team !== String(c.baton.team) || last.person !== c.baton.person;
-    if (changedHolder || (c.status === "closed" && !lastWasClosed))
+    if (changedHolder || (c.status === "closed" && !lastWasClosed)) {
       log.push({ team: c.status === "closed" ? "closed" : c.baton.team, person: c.baton.person, at: world.now });
+      track({ sim: world.now, kind: "baton", caseId: c.id, caseType: c.type, priority: c.priority, team: c.status === "closed" ? "closed" : c.baton.team, person: c.baton.person, text: c.baton.reason });
+    }
   }
 }
 
@@ -225,6 +229,7 @@ export function caseView(c: Case) {
 
 export function prevented(text: string, caseId?: string) {
   world.prevented.push({ at: world.now, text, caseId });
+  track({ sim: world.now, kind: "prevented", caseId, text });
   log({ kind: "prevented", text, caseId, actor: "Baton" });
   const c = caseId ? caseById(caseId) : undefined;
   if (c) timeline(c, { actor: "Baton", kind: "prevented", text });

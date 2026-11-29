@@ -151,6 +151,18 @@ Each detector reads raw data, opens a case with work orders, and shows its evide
 - Events phrased "If…" have a **condition** evaluated against the current world (was the owner contacted, were the batteries changed, was the door code passed on). If the condition is false, the event is skipped and, when Baton's own action prevented it, counted as **prevented**.
 - **Auto-staff** simulates colleagues completing their tasks at the due time, picking the first decision option. Switch it off to see what happens when nobody acts.
 
+## Event log in ClickHouse (`server/integrations/clickhouse.ts`)
+
+When `CLICKHOUSE_URL` is set, every timeline entry, baton hand-over, guest / AI / staff message, Decision 1 triage and prevented incident is queued and inserted in batches (JSONEachRow, every 1.5 s) into `baton.events`. The table is a `MergeTree` ordered by `(run_id, sim_ts, seq)`, with a fresh `run_id` per world reset.
+
+The Insights page then asks ClickHouse:
+- baton time per team, from the hand-over events with `leadInFrame` over `PARTITION BY case_id`
+- the distribution of triage confidence
+- events by kind
+- messages per hour
+
+Without ClickHouse the same baton numbers come from memory.
+
 ## Realtime
 
 - Server-Sent Events push a version number on every change; screens refetch what they show.

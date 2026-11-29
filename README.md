@@ -100,7 +100,8 @@ Every integration has a fallback, so the app runs with an empty `.env`: rule-bas
 | **Vonage** | Verify v2 2FA: staff login, before any door / key box code, step-up on compensation above limits; SMS first, then a voice call | `server/integrations/vonage.ts` |
 | **Gradium** | Realtime speech-to-text and streaming text-to-speech for the hands-free **Call Arbio** line and live call assist | `web/src/lib/voice.ts`, `server/integrations/gradium.ts` |
 | **Aikido** | Security scan of this repository; dependencies pinned and patched (`npm audit`: 0) | whole repo |
-| **Tavily** | Copilot look-ups (outages, pharmacies, hotels) and the agent's own look-ups (laundromat open on Sunday). Live when `TAVILY_API_KEY` is set | `server/integrations/tavily.ts` |
+| **Tavily** | Copilot look-ups (outages, pharmacies, hotels) and the agent's own look-ups (laundromat open on Sunday). Uses `TAVILY_API_KEY`, else Tavily's keyless mode (rate-limited per network) | `server/integrations/tavily.ts` |
+| **ClickHouse** | Event log of every case change, baton hand-over, guest message and Decision 1 triage (batched JSONEachRow over HTTPS). Insights computes baton time per team with window functions and the triage-confidence distribution in ClickHouse. Live when `CLICKHOUSE_URL` is set | `server/integrations/clickhouse.ts` |
 
 ## Setup and installation
 
@@ -133,7 +134,8 @@ npm run dev                 # API on :8787, app on http://localhost:5173
 | `STAFF_2FA_PHONE`, `GUEST_2FA_PHONE` | Vonage 2FA | E.164 without `+`, e.g. `4915112345678` (the data pack's numbers are fake). On a Vonage trial these must be verified test numbers |
 | `VONAGE_VOICE_FALLBACK` | optional (default `1`) | `0` = SMS only, no voice call |
 | `GRADIUM_API_KEY` | Voice | The browser only ever gets short-lived tokens |
-| `TAVILY_API_KEY` | Look-ups | Without it the look-up panel says so |
+| `TAVILY_API_KEY` | Look-ups | Free at app.tavily.com. Without it, keyless mode (rate-limited) |
+| `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DATABASE` | Event log + Insights | ClickHouse Cloud: Connect → HTTPS endpoint (port 8443). Database and table are created on start |
 | `STAFF_PASSWORD` | Login | Default `arbio-demo` (demo only) |
 | `SESSION_SECRET` | Production | Signs the session cookie |
 | `API_PORT` / `PORT` | optional | Dev API port (8787) / production port |

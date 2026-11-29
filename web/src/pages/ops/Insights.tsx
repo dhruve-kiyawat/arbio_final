@@ -91,15 +91,28 @@ export default function Insights() {
             <div key={t.l} className="tile"><span className="tile-v mono">{t.v}</span><span className="label mt-8">{t.l}</span><span className="tiny muted mt-4">{t.s}</span></div>
           ))}
         </div>
+        {data.clickhouse && (
+          <div className="panel mt-16 row wrap" style={{ gap: 10 }}>
+            <span className="chip chip-ink">ClickHouse</span>
+            <span className="small">{data.clickhouse.total.toLocaleString()} events streamed this run · baton time and confidence below computed in ClickHouse in {data.clickhouse.ms} ms (window functions over the event log)</span>
+          </div>
+        )}
         <div className="charts mt-24">
           <BarList
-            title="Baton time by team" sub="Hours a team was the one that had to act next, summed over all cases." unit="hours"
-            rows={data.hold.map((h: any) => ({ key: h.team, label: h.label, value: h.hours, tip: `${h.label}: ${h.hours} h holding the baton · holds ${h.holdingNow} open case${h.holdingNow === 1 ? "" : "s"} now` }))}
+            title="Baton time by team" sub={data.clickhouse ? "Hours a team had to act next, computed in ClickHouse from every hand-over." : "Hours a team was the one that had to act next, summed over all cases."} unit="hours"
+            rows={(data.clickhouse?.hold?.length ? data.clickhouse.hold.map((h: any) => ({ ...h, label: data.hold.find((x: any) => x.team === h.team)?.label || h.team, holdingNow: data.hold.find((x: any) => x.team === h.team)?.holdingNow ?? 0 })) : data.hold)
+              .map((h: any) => ({ key: h.team, label: h.label, value: h.hours, tip: `${h.label}: ${h.hours} h holding the baton · holds ${h.holdingNow} open case${h.holdingNow === 1 ? "" : "s"} now` }))}
           />
           <BarList
             title="Open work orders by team" sub="What each team still has to do. Overdue in red." unit="open" stacked
             rows={data.tasks.map((t: any) => ({ key: t.team, label: t.label, value: t.open, overdue: t.overdue, tip: `${t.label}: ${t.open} open · ${t.overdue} overdue` }))}
           />
+          {data.clickhouse?.triage?.length > 0 && (
+            <BarList
+              title="How sure the AI was" sub="Gemini Decision 1 confidence per guest message, from ClickHouse. Under 40% a person decides." unit="messages"
+              rows={data.clickhouse.triage.map((b: any) => ({ key: String(b.bucket), label: `${Math.round(b.bucket * 100)}–${Math.round(b.bucket * 100) + 9}%`, value: b.n, tip: `${b.n} message${b.n === 1 ? "" : "s"} triaged with ${Math.round(b.bucket * 100)}–${Math.round(b.bucket * 100) + 9}% confidence` }))}
+            />
+          )}
         </div>
 
         <section className="card card-pad mt-24">

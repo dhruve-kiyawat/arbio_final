@@ -15,6 +15,7 @@ const UNSURE = Number(process.env.TRIAGE_MIN_CONFIDENCE || 0.4);
 import { startVerification } from "./integrations/vonage.js";
 import { tavilySearch, tavilyEnabled } from "./integrations/tavily.js";
 import { savePhoto, getPhoto, analysePhoto, PHOTO_TO_CASE, type PhotoAnalysis } from "./vision.js";
+import { track } from "./integrations/clickhouse.js";
 import { knowledgeText } from "./facts.js";
 
 // ---------------------------------------------------------------- understanding
@@ -194,6 +195,10 @@ export function pushMessage(resId: string, body: string, from: { incoming: boole
   conv.messages.push(m);
   conv.latestActivityAt = m.date;
   conv.hasUnreadMessages = from.incoming;
+  track({
+    sim: from.at ?? world.now, reservationId: resId, actor: from.sentBy || guestName(res), text: body,
+    kind: from.incoming ? "guest_message" : from.sentBy === "Baton AI" ? "ai_reply" : from.automation ? "auto_message" : "staff_message",
+  });
   return m;
 }
 
@@ -476,6 +481,7 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
   }
   if (u.language && text.length > 12) lastLang[resId] = u.language;
   u.language = lastLang[resId] || guestLanguage(resId);
+  track({ sim: world.now, kind: "triage", caseType: u.caseType, reservationId: resId, value: u.confidence ?? 0, text: `${u.source} ${u.caseType} urgency ${u.urgency ?? "-"} signals ${u.urgencySignals.join(",")}`, actor: u.source });
 
   let c: Case | undefined;
   let brief: Brief;

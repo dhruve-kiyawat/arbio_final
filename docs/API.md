@@ -71,4 +71,5 @@ All bodies are JSON. Errors return `{ "error": "message" }` with a 4xx/5xx statu
 | Gradium | `GET /api/api-keys/token` | Short-lived browser tokens | `server/integrations/gradium.ts` |
 | Gradium | `wss /api/speech/asr` | Realtime speech-to-text (browser) | `web/src/lib/voice.ts` |
 | Gradium | `wss /api/speech/tts`, `POST /api/speech/tts` | Streaming speech for calls; WAV fallback | `web/src/lib/voice.ts`, `server/integrations/gradium.ts` |
-| Tavily | `POST /search` | Copilot look-ups; guest agent looks up a laundromat | `server/integrations/tavily.ts` |
+| Tavily | `POST /search` (Bearer key, or header `X-Tavily-Access-Mode: keyless`) | Copilot look-ups; guest agent looks up a laundromat | `server/integrations/tavily.ts` |
+| ClickHouse | HTTPS interface: `CREATE DATABASE/TABLE`, `INSERT … FORMAT JSONEachRow`, `SELECT … FORMAT JSON` | Event log (`baton.events`); Insights queries: baton time per team (`leadInFrame` window), events by kind, triage confidence histogram, messages per hour | `server/integrations/clickhouse.ts` |

@@ -533,6 +533,7 @@ function Lookup({ c, suggestions }: { c: any; suggestions: string[] }) {
       </form>
       {suggestions?.length > 0 && <div className="row wrap mt-8" style={{ gap: 4 }}>{suggestions.map((s) => <button key={s} className="chip chip-outline" style={{ height: "auto", padding: "3px 8px", textTransform: "none", fontFamily: "var(--font)", fontSize: 12, whiteSpace: "normal", textAlign: "left" }} onClick={() => run(s)}>{s}</button>)}</div>}
       {res?.disabled && <p className="tiny muted mt-8">Set TAVILY_API_KEY on the server to search the web.</p>}
+      {res?.limited && <p className="tiny mt-8" style={{ color: "var(--amber)" }}>{res.note}</p>}
       {res?.answer && <p className="small mt-8" style={{ background: "var(--bg-2)", padding: 8, borderRadius: 8 }}>{res.answer}</p>}
       {res?.results?.map((r: any, i: number) => (
         <div className="lookup-res" key={i}><a href={r.url} target="_blank" rel="noreferrer noopener">{r.title}</a><div className="tiny ink2 mt-4">{r.content.slice(0, 180)}…</div></div>
