@@ -529,19 +529,18 @@ const isInHouseRes = (id: string) => { const r = resById(id); return !!r && r.ar
 
 /** Let the AI answer every guest who was waiting at 10:00, from the playbook drafts. */
 export async function catchUpInbox() {
-  let n = 0;
-  for (const c of world.cases.filter((x) => x.flags.includes("awaiting_reply"))) {
-    for (const [resId, brief] of Object.entries<any>(c.facts.drafts || {})) {
-      const d = await draftReply(c, resId);
-      pushMessage(resId, d.text.replace(/Lena, Arbio\s*$/, "Arbio"), { incoming: false, sentBy: "Baton AI", automation: true });
-      timeline(c, { actor: "AI agent", kind: "message", text: `Replied to ${guestName(resById(resId))} from the playbook brief${brief.handover ? " (a colleague keeps the case)" : ""}` });
-      n++;
-    }
-    c.flags = c.flags.filter((f) => f !== "awaiting_reply");
-    c.nextGuestUpdateDue = world.now + 30 * 60_000;
-  }
-  if (n) log({ kind: "ai_reply", text: `AI answered ${n} guests who were waiting at ${hhmm(world.now)}`, actor: "AI agent" });
-  return n;
+  const waiting = world.cases.filter((x) => x.flags.includes("awaiting_reply"));
+  const jobs = waiting.flatMap((c) => Object.entries<any>(c.facts.drafts || {}).map(([resId, brief]) => ({ c, resId, brief })));
+  waiting.forEach((c) => { c.flags = c.flags.filter((f) => f !== "awaiting_reply"); });
+  // all guests at once: nobody should wait for the AI to finish writing to someone else
+  const drafts = await Promise.all(jobs.map((j) => draftReply(j.c, j.resId, undefined, "fast")));
+  jobs.forEach((j, i) => {
+    pushMessage(j.resId, drafts[i].text.replace(/Lena, Arbio\s*$/, "Arbio"), { incoming: false, sentBy: "Baton AI", automation: true });
+    timeline(j.c, { actor: "AI agent", kind: "message", text: `Replied to ${guestName(resById(j.resId))} from the playbook brief${j.brief.handover ? " (a colleague keeps the case)" : ""}` });
+    j.c.nextGuestUpdateDue = world.now + 30 * 60_000;
+  });
+  if (jobs.length) log({ kind: "ai_reply", text: `AI answered ${jobs.length} guests who were waiting at ${hhmm(world.now)}`, actor: "AI agent" });
+  return jobs.length;
 }
 
 export function replayStatus() {

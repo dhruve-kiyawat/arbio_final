@@ -5,8 +5,8 @@ import type { Case } from "./types.js";
 import { world, resById, resolveUnit, guestName, hhmm, dayLabel, tasksOf, convByRes, lockById, onCallPm, nextArrivalAfter, arrivalMs, departureMs, isWeekend } from "./store.js";
 import { PB, type Brief } from "./playbook/playbooks.js";
 import { TEAMS, GLOBAL_RULES, COMPENSATION } from "./playbook/ontology.js";
-import { llmText, llmJSON, llmStatus } from "./llm.js";
-import { historyText, detectLanguage } from "./agent.js";
+import { llmText, llmJSON, llmStatus, type Tier } from "./llm.js";
+import { historyText, guestLanguage, LANG_NAME, FORMAL } from "./agent.js";
 
 export function copilotFor(c: Case) {
   const pb = PB[c.type];
@@ -77,10 +77,10 @@ export async function caseBrief(c: Case): Promise<{ text: string; source: string
   }
 }
 
-export async function draftReply(c: Case, resId: string, instruction?: string): Promise<{ text: string; translation?: string; source: string }> {
+export async function draftReply(c: Case, resId: string, instruction?: string, tier: Tier = "smart"): Promise<{ text: string; translation?: string; source: string }> {
   const res = resById(resId);
   const brief: Brief | undefined = c.facts.drafts?.[resId];
-  const lang = res?.guest?.preferredLanguage || detectLanguage(convByRes(resId)?.messages?.filter((m: any) => m.isIncoming).at(-1)?.body || "", "en");
+  const lang = guestLanguage(resId);
   const statusLine = `Current state: ${c.guest?.message || ""}. Next: ${c.baton.reason}${c.baton.due ? ` by ${hhmm(c.baton.due)}` : ""}.`;
   const fallback = () => {
     const say = brief?.say?.length ? brief.say : [statusLine];
@@ -90,12 +90,13 @@ export async function draftReply(c: Case, resId: string, instruction?: string): 
   const pb = PB[c.type];
   try {
     const out = await llmJSON<{ reply: string; english: string }>(
-      `You draft a reply for an Arbio Guest Communication colleague (Lena) to send to a guest. Language of the reply: ${lang}. Warm, concrete, short (3-6 sentences), no emojis, sign as "Lena, Arbio".
+      `You draft a reply for an Arbio Guest Communication colleague (Lena) to send to a guest. Write the whole reply in ${LANG_NAME[lang] || "the language of the guest's last message"}. ${FORMAL[lang] || ""} Warm, concrete, short (3-6 sentences), no emojis, flawless spelling, sign as "Lena, Arbio".
 Use the PLAYBOOK BRIEF and the case state as the only source of promises. Never promise times, money or visits that are not in them.
 Never do: ${pb?.neverDo.join("; ") || "-"}. Global rules: never ask to wait without saying until when; review threats do not change compensation.
 Also return "english": an English translation of the reply for the colleague.`,
       `Guest: ${guestName(res)}\nConversation:\n${historyText(resId, 12)}\n\nPLAYBOOK BRIEF:\n- ${(brief?.say || []).join("\n- ") || "(none)"}\nCase state: ${statusLine}\nOpen tasks: ${tasksOf(c.id).filter((t) => !["done", "cancelled"].includes(t.status)).map((t) => `${t.title} (${t.status}${t.due ? `, due ${hhmm(t.due)}` : ""})`).join("; ")}\n${instruction ? `Colleague's instruction: ${instruction}` : ""}`,
       { type: "object", properties: { reply: { type: "string" }, english: { type: "string" } }, required: ["reply", "english"] },
+      tier,
     );
     return { text: out.reply, translation: lang !== "en" ? out.english : undefined, source: "gemini" };
   } catch {

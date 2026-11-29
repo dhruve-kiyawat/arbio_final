@@ -6,7 +6,7 @@ import { useData } from "../lib/api";
 export default function Landing() {
   const { data: integ } = useData<any>("/api/integrations");
   const items = [
-    { k: "gemini", name: "Google Gemini", what: "Understands every guest message and writes replies in their language. The playbook decides what happens.", on: integ?.gemini?.enabled, extra: integ?.gemini?.model },
+    { k: "gemini", name: "Google Gemini", what: "Understands every guest message and writes replies in their language. The playbook decides what happens.", on: integ?.gemini?.enabled, extra: integ?.gemini?.enabled ? `guest path ${integ.gemini.fastModel} · copilot ${integ.gemini.model}` : undefined },
     { k: "vonage", name: "Vonage Verify", what: "2FA for staff login and before the agent reveals a door or key box code to a guest.", on: integ?.vonage?.enabled },
     { k: "gradium", name: "Gradium voice", what: "Guests can talk to the agent: realtime speech-to-text and a natural voice back.", on: integ?.gradium?.enabled },
     { k: "tavily", name: "Tavily", what: "The copilot looks things up: provider outages, emergency pharmacies, laundromats open on Sunday.", on: integ?.tavily?.enabled },

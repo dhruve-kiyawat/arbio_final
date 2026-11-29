@@ -169,7 +169,7 @@ function sse(req: Request, res: Response) {
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/integrations", (_req, res) =>
   res.json({
-    gemini: { enabled: llmStatus().enabled, model: llmStatus().model, error: llmStatus().error, calls: llmStatus().calls },
+    gemini: { enabled: llmStatus().enabled, model: llmStatus().model, fastModel: llmStatus().fastModel, error: llmStatus().error, calls: llmStatus().calls, lastMs: llmStatus().lastMs },
     vonage: { enabled: vonageEnabled(), staffPhone: !!process.env.STAFF_2FA_PHONE, guestPhone: !!process.env.GUEST_2FA_PHONE },
     gradium: { enabled: gradiumEnabled() },
     tavily: { enabled: tavilyEnabled() },

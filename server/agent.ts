@@ -86,6 +86,7 @@ language: ISO 639-1 of the guest's message.`,
         },
         required: ["caseType", "language", "summary", "urgencySignals", "asks", "confirmsFixed", "sentiment"],
       },
+      "fast",
     );
     const known = new Set([...PLAYBOOKS.map((p) => p.key), "followup", "building_outage"]);
     let caseType = known.has(out.caseType) ? out.caseType : rules.caseType;
@@ -129,6 +130,18 @@ export function historyText(resId: string, n = 12) {
 }
 
 // ---------------------------------------------------------------- reply writing
+export const LANG_NAME: Record<string, string> = { en: "English", de: "German", fr: "French", it: "Italian", es: "Spanish", pt: "Portuguese", pl: "Polish", nl: "Dutch", tr: "Turkish" };
+export const FORMAL: Record<string, string> = { de: 'Address the guest formally with "Sie".', fr: 'Use "vous".', it: 'Use the formal "Lei".', es: 'Use "usted".' };
+
+/** The language a guest actually writes in (the booking's preferred language is only the fallback). */
+const lastLang: Record<string, string> = {};
+export function guestLanguage(resId: string) {
+  if (lastLang[resId]) return lastLang[resId];
+  const res = resById(resId);
+  const lastIn = (convByRes(resId)?.messages || []).filter((m: any) => m.isIncoming).at(-1)?.body;
+  return lastIn ? detectLanguage(lastIn, res?.guest?.preferredLanguage || "en") : res?.guest?.preferredLanguage || "en";
+}
+
 async function writeReply(res: any, u: Understanding, brief: Brief, c?: Case): Promise<string> {
   const name = res?.guest?.firstName || "";
   const fallback = () => {
@@ -136,10 +149,12 @@ async function writeReply(res: any, u: Understanding, brief: Brief, c?: Case): P
     return `${greet}\n\n${brief.say.join(" ")}\n\nArbio`;
   };
   if (!llmStatus().enabled || !brief.say.length) return fallback();
+  const langName = LANG_NAME[u.language] || "the language of the guest's last message";
+  const formal = FORMAL[u.language] || "";
   try {
     return await llmText(
       `You write chat replies to guests of Arbio (furnished apartments in Berlin and Vienna).
-Write in the guest's language (${u.language}). 2 to 6 short sentences. Warm, calm, concrete, no corporate filler, no emojis, no markdown.
+Write the whole reply in ${langName}, the language the guest writes in. ${formal} 2 to 6 short sentences. Warm, calm, concrete, no corporate filler, no emojis, no markdown. Spelling and grammar must be flawless.
 Use ONLY the facts and promises in BRIEF. You may reorder and rephrase them, never add new promises, times, amounts or facts.
 Never mention: ${(brief.dontSay || []).join("; ") || "internal teams, other guests, owners"}.
 Start with the guest's first name. End with "Arbio".`,
@@ -148,6 +163,7 @@ Case: ${c ? `${c.title} (status ${c.status})` : "none"}.
 BRIEF (must all be covered):
 - ${brief.say.join("\n- ")}`,
       0.3,
+      "fast",
     );
   } catch {
     return fallback();
@@ -215,6 +231,14 @@ function followUp(c: Case, res: any, u: Understanding, text: string): Brief {
     }
     return { say, handover: false };
   }
+  const guestLeft = c.flags.includes("unit_blocked") && c.primaryReservationId === res.resourceId;
+  if (guestLeft && (u.asks.includes("hotel") || u.asks.includes("refund") || u.asks.includes("compensation"))) {
+    // the guest already left the flat (pests): no relocation, just the money, said plainly
+    say.push("You do not have to come back to the flat. We refund your last night.");
+    say.push(`Your hotel (${(text.match(/\d{2,4}\s?(EUR|€)/i) || ["the receipt amount"])[0]}): our Guest Experience team confirms the reimbursement, at the latest on Monday. Please keep the receipt.`);
+    if (/key/i.test(text)) say.push("Leaving the keys on the table is fine, thank you.");
+    return { say, handover: true };
+  }
   if (u.asks.includes("hotel") || u.asks.includes("move")) {
     const decided = tasksOf(c.id).filter((t) => t.rule === "relocate.decide" && t.status === "done" && t.chosen).sort((a, b) => b.updatedAt - a.updatedAt)[0];
     if (decided && decided.chosen !== "stay") {
@@ -241,7 +265,7 @@ function followUp(c: Case, res: any, u: Understanding, text: string): Brief {
     say.push(`For your kits: ${c.facts.laundromat}`);
   }
   if (!say.length) {
-    const next = guestFacingNext(c);
+    const next = guestFacingNext(c, res.resourceId);
     say.push(`Here is where we are: ${(c.guest?.message || "we are working on it.").replace(/\s*Next update by \d\d:\d\d\.?/, "")}`);
     if (next) say.push(`Next: ${next.text}${next.due && !/\d\d:\d\d/.test(next.text) ? ` (by ${hhmm(next.due)}${ymd(next.due) !== ymd(world.now) ? `, ${dayLabel(next.due)}` : ""})` : ""}.`);
     c.nextGuestUpdateDue = world.now + 30 * 60_000;
@@ -270,9 +294,11 @@ const GUEST_STEP: [RegExp, (t: any) => string][] = [
   [/^G1\.compensation/, () => "a colleague comes back to you about a gesture"],
   [/^pests\.relocate/, () => "we confirm your new flat"],
 ];
-function guestFacingNext(c: Case) {
+function guestFacingNext(c: Case, resId?: string) {
+  const forOther = (t: any) => resId && t.tags.some((g: string) => /rsv-|hold-/.test(g) && !g.includes(resId) && !/^told_outage|^code_told|^noise_warned/.test(g)) ||
+    (resId && (t.rule || "").startsWith("pests.relocate") && !t.tags.includes(`relocate:${resId}`));
   const open = activeTasks(c)
-    .filter((t) => t.status !== "blocked" && (t.rule !== "G1.compensation" || c.status === "fixed"))
+    .filter((t) => t.status !== "blocked" && !forOther(t) && (t.rule !== "G1.compensation" || c.status === "fixed"))
     .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
   for (const t of open) {
     const m = GUEST_STEP.find(([re]) => re.test(t.rule || ""));
@@ -328,6 +354,7 @@ async function infoLLM(res: any, u: Understanding, text: string): Promise<Brief 
       `You answer simple guest questions for Arbio using ONLY the facts given. If the facts do not contain the answer, set canAnswer=false. Never reveal door or key box codes. answerPoints are short English sentences with the facts the reply needs.`,
       `FACTS:\n${JSON.stringify(facts)}\n\nQUESTION:\n${text}`,
       { type: "object", properties: { canAnswer: { type: "boolean" }, answerPoints: { type: "array", items: { type: "string" } } }, required: ["canAnswer", "answerPoints"] },
+      "fast",
     );
     if (!out.canAnswer || !out.answerPoints?.length) return null;
     return { say: out.answerPoints, handover: false, resolvedByAI: true };
@@ -351,11 +378,16 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
 
   const open = openCasesFor(resId).filter((c) => c.primaryReservationId === resId || c.scope.reservationIds.includes(resId));
   const u = await understand(text, res, historyText(resId, 10), open);
+  if (u.language && text.length > 12) lastLang[resId] = u.language;
+  u.language = lastLang[resId] || u.language;
 
   let c: Case | undefined;
   let brief: Brief;
   const sameType = open.find((x) => x.type === u.caseType || (u.caseType === "heating_unit" && x.type === "building_outage"));
-  const mostRecentGuestCase = open.filter((x) => x.primaryReservationId === resId).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  // their own case first; a shared guest-facing case (e.g. one turnover, two families) counts too
+  const mostRecentGuestCase =
+    open.filter((x) => x.primaryReservationId === resId).sort((a, b) => b.updatedAt - a.updatedAt)[0] ||
+    open.filter((x) => PB[x.type]?.open && !x.flags.includes("unit_blocked")).sort((a, b) => b.updatedAt - a.updatedAt)[0];
 
   // asking about money, a move or "any news" is about the problem they already have, not a new case
   const isPureInfo = /luggage|bags|gepäck|bagagli|how do we get the keys|sunday|sonntag|pharmacy|apotheke|supermarket/i.test(text);
@@ -432,7 +464,7 @@ export async function releaseAfterVerification(resId: string) {
   addFlag(c, "backup_code_sent");
   guestUpdate(c, 2, "Backup access sent. Tell us when you are inside.");
   const u = rulesUnderstand(reveal, res);
-  u.language = res?.guest?.preferredLanguage || "en";
+  u.language = guestLanguage(resId);
   const msg = await writeReply(res, u, { say: ["Thank you, you are verified.", reveal], handover: false }, c);
   pushMessage(resId, msg, { incoming: false, sentBy: "Baton AI", automation: true });
   timeline(c, { actor: "AI agent", kind: "message", text: "Identity verified (2FA). Backup key box code sent." , why: "Rule G10" });
@@ -446,19 +478,19 @@ export const aiResolved: { at: number; resId: string; caseId?: string; summary: 
 /** Rule G11: a guest who is affected hears from us without having to ask. */
 export async function proactiveUpdate(c: Case) {
   const res = resById(c.primaryReservationId);
-  if (!res) return false;
+  if (!res || c.flags.includes("unit_blocked")) return false; // guest has left the flat: nothing to update
   // only write when something changed, or after a long silence, and never right after another message
   const lastOut = (convByRes(res.resourceId)?.messages || []).filter((m: any) => !m.isIncoming).at(-1);
   if (lastOut && world.now - new Date(lastOut.date).getTime() < 25 * 60_000) return false;
-  const changedSince = c.guest?.message !== c.facts.lastToldGuest;
-  if (!changedSince && world.now - (c.facts.lastToldAt || 0) < 100 * 60_000) return false;
+  // only when there is news: a guest should know what is going on without hearing more than they need
+  if (c.guest?.message === c.facts.lastToldGuest) return false;
   c.facts.lastToldGuest = c.guest?.message;
   c.facts.lastToldAt = world.now;
-  const next = guestFacingNext(c);
+  const next = guestFacingNext(c, res.resourceId);
   const say = [`A quick update: ${(c.guest?.message || "we are still on it.").replace(/\s*Next update by \d\d:\d\d\.?/, "")}`];
   if (next) say.push(`Next: ${next.text}${next.due && !/\d\d:\d\d/.test(next.text) ? ` (by ${hhmm(next.due)})` : ""}.`);
   const u = rulesUnderstand("", res);
-  u.language = res.guest?.preferredLanguage || "en";
+  u.language = guestLanguage(res.resourceId);
   u.summary = "(no new message, proactive update)";
   const msg = await writeReply(res, u, { say, handover: false }, c);
   pushMessage(res.resourceId, msg, { incoming: false, sentBy: "Baton AI", automation: true });
