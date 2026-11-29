@@ -14,6 +14,25 @@ Baton covers all three layers of the challenge, plus a fourth one that came out 
 | **4 · Radar** | Reads everything at 10:00 and opens cases nobody reported yet (see below). |
 | **5 · Monday** | Insights (who held the baton and for how long, how long guests waited, the AI's share of replies, incidents prevented) and the **shift handover** HOW_WE_WORK §11.6 asks for: every case solved / contained / open, written by Gemini 4, and the next team confirms it owns each case. |
 
+### What it looks like
+
+**The guest (customer-facing UI)**: Arbio's reservation page, phone first, with a live tracker of their case, chat with photos, and a hands-free voice call.
+
+<p>
+<img src="docs/screens/guest-home.png" alt="Reservation page with a live case tracker" width="220">
+<img src="docs/screens/guest-photo-chat.png" alt="Chat: a mould photo and the AI's reply describing it" width="220">
+<img src="docs/screens/guest-otp-chat.png" alt="Lockout: the AI explains the lock battery and asks for the SMS code" width="220">
+<img src="docs/screens/guest-call.png" alt="Call Arbio: hands-free voice with live captions" width="220">
+</p>
+
+**The colleague (ops console)**: case list, the baton, work orders, and the copilot with Decision 1's triage bars and the photo analysis.
+
+<img src="docs/screens/ops-case-mould.png" alt="Ops console with the mould case and the copilot">
+
+| Board: who holds the baton | Insights and shift handover | Replay of the day |
+|---|---|---|
+| <img src="docs/screens/ops-board-pm.png" alt="Baton board"> | <img src="docs/screens/ops-insights.png" alt="Insights"> | <img src="docs/screens/ops-replay.png" alt="Replay"> |
+
 ## The playbook is the product
 
 The challenge says: *the system can know everything about a case and still not know the next move.* So the next move is written down, in [`server/playbook/`](server/playbook):

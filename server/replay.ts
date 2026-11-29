@@ -300,7 +300,7 @@ const RULES: Record<string, { cond?: () => Verdict; run?: (ev: ReplayEvent) => P
     },
   },
   "S10#2": {
-    cond: () => (tagDone("noise_warned:rsv-7cb7747f20b4") ? skip("Guests were reminded of the house rules at the afternoon; quiet night") : FIRE),
+    cond: () => (tagDone("noise_warned:rsv-7cb7747f20b4") ? skip("Guests were reminded of the house rules in the afternoon; quiet night") : FIRE),
     run: (ev) => {
       const c = world.cases.find((c) => c.type === "noise");
       if (!c) return;
