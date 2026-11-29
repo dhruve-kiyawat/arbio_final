@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, MessageCircle, LayoutGrid, Radar, Smartphone } from "lucide-react";
+import { ArrowRight, MessageCircle, LayoutGrid, Eye, Smartphone } from "lucide-react";
 import { Logo } from "../components/ui";
 
 export default function Landing() {
@@ -16,30 +16,30 @@ export default function Landing() {
         <span className="eyebrow">Big Berlin Hack · Arbio track</span>
         <h1 className="h1 mt-24 balance" style={{ maxWidth: 1100 }}>Every guest problem has one baton. Baton always knows who holds it.</h1>
         <p className="mt-24 ink2" style={{ fontSize: 19, maxWidth: 720, lineHeight: 1.45 }}>
-          An AI agent that fixes what it can, a copilot for the colleague who takes over, and cases that rewrite their own work orders when the world changes. Built on a written-down playbook, because knowing the data is not the same as knowing the next move.
+          A guest writes. The AI fixes what it can and tells the guest what happens next. Whatever it cannot fix goes to exactly one team, with everything prepared.
         </p>
       </section>
       <div className="landing-grid">
+        <Link to="/live" className="entry entry-brand">
+          <span className="label">Start here</span>
+          <Eye size={26} />
+          <h3 className="h2">Watch it live</h3>
+          <p style={{ opacity: 0.8 }}>The guest's phone and the Arbio team's screen side by side. Type any problem as a guest and watch the AI answer, and the right team get the next step.</p>
+          <span className="go">Open the live view <ArrowRight size={14} /></span>
+        </Link>
         <Link to="/guest" className="entry">
-          <span className="label">Layer 1 · Guest</span>
+          <span className="label">I am a guest</span>
           <MessageCircle size={26} />
           <h3 className="h2">Talk to Arbio</h3>
-          <p className="ink2">Open a real reservation from the data pack and chat or speak with the agent. It checks locks, calendars and the cleaning plan before it answers.</p>
+          <p className="ink2">Open a real booking from the data and chat, send a photo, or call. The AI checks the lock, the calendar and the cleaning plan before it answers.</p>
           <span className="go">Pick a guest <ArrowRight size={14} /></span>
         </Link>
         <Link to="/ops" className="entry entry-dark">
-          <span className="label">Layer 2 + 3 · Ops</span>
+          <span className="label">I am on the Arbio team</span>
           <LayoutGrid size={26} />
-          <h3 className="h2">Ops console</h3>
-          <p style={{ opacity: 0.75 }}>Cases, the baton board, the copilot, and a replay of Saturday 28 November from 10:00 with every event from the situations.</p>
-          <span className="go">Log in with 2FA <ArrowRight size={14} /></span>
-        </Link>
-        <Link to="/ops/radar" className="entry entry-brand">
-          <span className="label">Before anyone complains</span>
-          <Radar size={26} />
-          <h3 className="h2">Radar</h3>
-          <p style={{ opacity: 0.8 }}>A dying lock battery before a midnight arrival. A double booking. A door code that only changed in an email. Found in the data at 10:00.</p>
-          <span className="go">See what it found <ArrowRight size={14} /></span>
+          <h3 className="h2">Team console</h3>
+          <p style={{ opacity: 0.75 }}>Every open case, who has to act next, a copilot that prepares the reply, problems found before guests complain, and a replay of the weekend.</p>
+          <span className="go">Log in <ArrowRight size={14} /></span>
         </Link>
       </div>
       <div style={{ marginTop: "auto", borderTop: "1px solid var(--line)", padding: "18px clamp(20px,4vw,40px)" }} className="row between">

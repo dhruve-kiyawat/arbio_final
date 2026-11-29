@@ -132,7 +132,7 @@ function CaseDetail({ id, v, now }: { id: string; v: number; now: number }) {
           <div className="baton-bar">
             <span className="baton-icon"><Zap size={18} /></span>
             <div style={{ minWidth: 0 }}>
-              <span className="label">Baton is with</span>
+              <span className="label">Who acts next (the baton)</span>
               <div className="row wrap" style={{ gap: 8, marginTop: 2 }}>
                 <span className="strong" style={{ fontSize: 16 }}>{TEAM_META[c.baton.team]?.label}{c.baton.person ? ` · ${c.baton.person}` : ""}</span>
               </div>
@@ -148,16 +148,16 @@ function CaseDetail({ id, v, now }: { id: string; v: number; now: number }) {
           </div>
           {c.guest && (
             <div className="row mt-12 small" style={{ gap: 10 }}>
-              <span className="label">Guest sees</span>
+              <span className="label" style={{ whiteSpace: "nowrap" }}>What the guest sees</span>
               <span className="row" style={{ gap: 3 }}>{c.guest.steps.map((s: string, i: number) => <span key={i} title={s} style={{ width: 22, height: 4, borderRadius: 4, background: i <= c.guest.current ? "var(--ink)" : "var(--line-2)" }} />)}</span>
               <span className="ink2 ellipsis">"{c.guest.message}"</span>
             </div>
           )}
         </div>
         <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "tasks"} onClick={() => setTab("tasks")}>Work orders · {c.tasks.filter((t: any) => !["done", "cancelled"].includes(t.status)).length}/{c.tasks.length}</button>
+          <button role="tab" aria-selected={tab === "tasks"} onClick={() => setTab("tasks")}>Who does what · {c.tasks.filter((t: any) => !["done", "cancelled"].includes(t.status)).length}/{c.tasks.length}</button>
           <button role="tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>Conversation{data.conversations.length > 1 ? `s · ${data.conversations.length}` : ""}</button>
-          <button role="tab" aria-selected={tab === "timeline"} onClick={() => setTab("timeline")}>Timeline · {c.timeline.length}</button>
+          <button role="tab" aria-selected={tab === "timeline"} onClick={() => setTab("timeline")}>What happened · {c.timeline.length}</button>
         </div>
         <div className="case-body">
           {tab === "tasks" && <Tasks c={c} now={now} reload={reload} />}

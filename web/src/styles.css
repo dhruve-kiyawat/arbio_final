@@ -273,12 +273,14 @@ input, textarea, select { font: inherit; color: inherit; }
 /* ======================================================================== OPS CONSOLE */
 .ops { display: grid; grid-template-rows: auto 1fr; height: 100vh; background: var(--bg); }
 .ops-top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg); min-height: 60px; }
-.ops-body { display: grid; grid-template-columns: 64px 1fr; min-height: 0; }
+.ops-body { display: grid; grid-template-columns: 84px 1fr; min-height: 0; }
 .ops-nav { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; }
-.ops-nav a { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); position: relative; }
+.ops-nav a { width: 72px; height: 54px; border-radius: 12px; display: inline-flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; color: var(--ink-2); position: relative; }
+.ops-nav .nav-name { font-size: 10.5px; line-height: 1.1; text-align: center; letter-spacing: -0.01em; }
+.ops-nav .nav-live { background: var(--brand); color: var(--brand-ink); margin-bottom: 6px; }
 .ops-nav a:hover { background: var(--bg-2); color: var(--ink); }
 .ops-nav a.active { background: var(--inverse); color: var(--inverse-ink); }
-.ops-nav a .badge { position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; border-radius: 999px; background: var(--brand); color: #121212; font-family: var(--mono); font-size: 9.5px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
+.ops-nav a .badge { position: absolute; top: 3px; right: 10px; min-width: 16px; height: 16px; border-radius: 999px; background: var(--brand); color: #121212; font-family: var(--mono); font-size: 9.5px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
 .ops-nav a .tip { position: absolute; left: 52px; background: var(--inverse); color: var(--inverse-ink); padding: 4px 8px; border-radius: 6px; font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.12s; z-index: 30; }
 .ops-nav a:hover .tip { opacity: 1; }
 .ops-main { min-height: 0; overflow: hidden; }

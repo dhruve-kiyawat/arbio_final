@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate, useOutletContext, Link } from "react-router-dom";
-import { Inbox, Columns3, Radar as RadarIcon, BookOpen, History, Smartphone, Play, Pause, SkipForward, RotateCcw, FastForward, LogOut, BarChart3 } from "lucide-react";
+import { Inbox, Columns3, Radar as RadarIcon, BookOpen, History, Smartphone, Play, Pause, SkipForward, RotateCcw, FastForward, LogOut, BarChart3, Eye } from "lucide-react";
 import { api, useData, useLiveVersion, dayShort, hhmm } from "../../lib/api";
 import { Logo, Spinner, useToast } from "../../components/ui";
 
@@ -57,13 +57,14 @@ export default function OpsShell() {
       </header>
       <div className="ops-body">
         <nav className="ops-nav" aria-label="Ops">
-          <NavLink to="/ops" end className={({ isActive }) => (isActive || location.pathname.startsWith("/ops/case") ? "active" : "")}><Inbox size={19} />{s.awaitingReply > 0 && <span className="badge">{s.awaitingReply}</span>}<span className="tip">Cases & copilot</span></NavLink>
-          <NavLink to="/ops/board"><Columns3 size={19} /><span className="tip">Baton board</span></NavLink>
-          <NavLink to="/ops/radar"><RadarIcon size={19} /><span className="badge">{s.radar}</span><span className="tip">Radar</span></NavLink>
-          <NavLink to="/ops/replay"><History size={19} /><span className="tip">Replay the day</span></NavLink>
-          <NavLink to="/ops/insights"><BarChart3 size={19} /><span className="tip">Insights & shift handover</span></NavLink>
-          <NavLink to="/ops/playbook"><BookOpen size={19} /><span className="tip">Playbook</span></NavLink>
-          <NavLink to="/ops/field"><Smartphone size={19} /><span className="tip">Field app</span></NavLink>
+          <Link to="/live" className="nav-live" title="Live view: the guest and the team side by side"><Eye size={19} /><span className="nav-name">Live</span></Link>
+          <NavLink to="/ops" end className={({ isActive }) => (isActive || location.pathname.startsWith("/ops/case") ? "active" : "")}><Inbox size={19} />{s.awaitingReply > 0 && <span className="badge">{s.awaitingReply}</span>}<span className="nav-name">Cases</span></NavLink>
+          <NavLink to="/ops/board" title="Baton board: every open case in the lane of the team that must act next"><Columns3 size={19} /><span className="nav-name">Who's on it</span></NavLink>
+          <NavLink to="/ops/radar" title="Radar: problems found in the data before any guest complained"><RadarIcon size={19} /><span className="badge">{s.radar}</span><span className="nav-name">Found early</span></NavLink>
+          <NavLink to="/ops/replay" title="Replay Saturday and Sunday, event by event"><History size={19} /><span className="nav-name">Replay</span></NavLink>
+          <NavLink to="/ops/insights" title="Insights and the shift handover"><BarChart3 size={19} /><span className="nav-name">Insights</span></NavLink>
+          <NavLink to="/ops/playbook" title="The playbook: what to do in every kind of case"><BookOpen size={19} /><span className="nav-name">Playbook</span></NavLink>
+          <NavLink to="/ops/field" title="Field app for technicians and cleaners"><Smartphone size={19} /><span className="nav-name">Field app</span></NavLink>
         </nav>
         <main className="ops-main">
           <Outlet context={{ state, reload, me, v } satisfies OpsCtx} />

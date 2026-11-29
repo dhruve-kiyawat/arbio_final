@@ -13,6 +13,15 @@ Run before the demo video and before the live pitch. About 20 minutes. Tick each
 - [ ] `localhost:5173` shows the headline "Every guest problem has one baton…" and three cards: Talk to Arbio, Ops console, Radar.
 - [ ] No partner list on the landing page (partners are described in the README).
 
+## A2. Live view: any guest problem (2 min)
+
+- [ ] Landing → **Watch it live** (log in first if asked; you come back to the Live view).
+- [ ] Left: the guest's phone with the chat open. Right: what the Arbio team sees.
+- [ ] **Any problem**: click "There is a smell of gas in the kitchen". Within about 5 s the right side shows (1) what the AI understood with its confidence, (2) the safety reply the guest got (leave the flat, call 112), (3) "Call Tobias Keller now" with Central Ops, due in 5 minutes, and a red "Safety first" label.
+- [ ] Type your own problem in the box (any language, for example "Can we check out at 2pm?" or "Das WLAN funktioniert nicht"). The reply only says what is true for this guest, and one team gets the next step.
+- [ ] **Locked out at night** / **Mould and a child** / **No heating** switch to the scripted stories.
+- [ ] **Reset** starts Saturday 10:00 again.
+
 ## B. Staff login with 2FA (Vonage) (1 min)
 
 - [ ] `/login`, email `lena.hartmann@arbio.example`, password `arbio-demo` → step 2 says an SMS was sent to `+49 ••• 933`.

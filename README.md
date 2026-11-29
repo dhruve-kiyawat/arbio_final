@@ -42,6 +42,10 @@ The challenge says: *the system can know everything about a case and still not k
 
 **The language model never decides what we do or promise.** Gemini understands the message and phrases the reply. The playbook produces the brief: which facts, which promises, which times. That keeps the agent honest (no invented technician times, no money above limits) and makes every decision explainable on the case timeline.
 
+## Any guest, not only the scripted ones
+
+The 14 situations in the data pack each have a detailed playbook run (their flat, their owner, their history). Every other guest, or a scripted guest asking something new, gets the **general** version of the same playbook: the right team, priority and due time, and a reply that only says what is true for them. Danger beats everything: a smell of gas, fire, smoke, carbon monoxide, sparks or flooding starts the **emergency** playbook for anyone (safety steps in the guest's language, a person calls within 5 minutes, the on-call PM sends help). We tested 16 problems that are not in the data, in four languages.
+
 ## What the radar finds in the data at 10:00
 
 - **Studio 11 lock battery at 9%**, with a self check-in around 23:30 and only the night phone on duty. The two sources for the backup key box code disagree (2580 vs 1937).
@@ -117,7 +121,7 @@ cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 npm run dev                 # API on :8787, app on http://localhost:5173
 ```
 
-1. Open **http://localhost:5173**.
+1. Open **http://localhost:5173** and start with **Watch it live** (`/live`): the guest's phone and the team's screen side by side. Type any problem as a guest.
 2. **Guest view:** pick a guest, open *Get help*, chat, send a photo, or press **Call Arbio**.
 3. **Ops console:** log in with any colleague email from `data/people.json` (for example `lena.hartmann@arbio.example`) and the password `arbio-demo`. Then enter the SMS code. Without Vonage keys the code is shown on screen, clearly labelled as demo mode.
 
