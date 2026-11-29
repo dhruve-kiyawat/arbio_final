@@ -21,7 +21,7 @@ export default function GuestPicker() {
                 <span className="label mt-8">{dateLong(g.arrival)} → {dateLong(g.departure)} · {String(g.lang || "").toUpperCase()}</span>
               </div>
               <div className="col" style={{ alignItems: "flex-end" }}>
-                {g.inHouse ? <span className="chip chip-brand">in house</span> : <span className="chip">arriving</span>}
+                {g.inHouse ? <span className="chip chip-brand">in house</span> : g.past ? <span className="chip">past stay</span> : <span className="chip">arriving</span>}
                 {g.openCases > 0 && <span className="chip chip-red">{g.openCases} open</span>}
                 <ArrowRight size={16} className="muted" style={{ marginTop: 8 }} />
               </div>

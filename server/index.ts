@@ -185,7 +185,7 @@ app.get("/api/integrations", (_req, res) =>
 app.get("/api/demo-guests", (_req, res) => {
   const list = world.reservations
     .filter((r: any) => r.channelName !== "hold" && (isInHouse(r) || (arrivalMs(r) > world.now - 86_400_000 && arrivalMs(r) - world.now < 8 * 86_400_000) || r.resourceId === "rsv-4008fed7aa7f"))
-    .map((r: any) => ({ id: r.resourceId, name: guestName(r), unit: r.listingName, arrival: r.arrivalDate, departure: r.departureDate, lang: r.guest?.preferredLanguage, inHouse: isInHouse(r), openCases: openCasesFor(r.resourceId).length }))
+    .map((r: any) => ({ id: r.resourceId, name: guestName(r), unit: r.listingName, arrival: r.arrivalDate, departure: r.departureDate, lang: r.guest?.preferredLanguage, inHouse: isInHouse(r), past: at(r.departureDate, r.checkOutTime || "11:00") < world.now, openCases: openCasesFor(r.resourceId).length }))
     .sort((a: any, b: any) => Number(b.openCases > 0) - Number(a.openCases > 0) || a.arrival.localeCompare(b.arrival));
   res.json(list);
 });

@@ -8,10 +8,11 @@ Baton covers all three layers of the challenge, plus a fourth one that came out 
 
 | | What it does |
 |---|---|
-| **1 · Guest agent** | Chat and voice (Gradium) on Arbio's reservation page. Understands any language (Gemini), checks locks, calendars, the cleaning plan and the knowledge base, and solves the case end to end: backup access after an SMS identity check (Vonage), late check-out against the cleaning plan, wifi with the *current* router, laundromat look-ups (Tavily). |
-| **2 · Copilot** | For the colleague who takes over: a 4-line brief, the playbook checklist, facts with their source, **conflicts between sources**, rules that apply now, who is on call, a compensation suggestion within limits, a drafted reply in the guest's language with an English translation, web look-ups, and live call assist that listens and suggests while the call is still going. |
-| **3 · Cases that manage themselves** | One case, many work orders across teams, with a scope (reservation, unit, building, property, portfolio). **The baton** shows the one team that must act next. Cases rewrite their own work orders when the world changes: a technician's note, a partner delay, a new booking, an email. Every automatic change has a *why*. |
+| **1 · Guest agent** | Chat, photos and a hands-free **Call Arbio** voice line on Arbio's reservation page. Every message is triaged by **Gemini Decision 1** as calibrated probabilities (below 40% confidence a person decides, the AI never guesses). It checks locks, calendars, the cleaning plan and the knowledge base, and solves the case end to end: backup access after an SMS identity check (Vonage, with a voice-call fallback), late check-out against the cleaning plan, wifi with the *current* router. Photos (mould, bites, a boiler error) are read by Decision 1 + Gemini 4 and can open and escalate the right case on their own. |
+| **2 · Copilot** | For the colleague who takes over: a 4-line brief, the **triage bars** (why the AI did what it did), photo analysis, the playbook checklist, facts with their source, **conflicts between sources**, rules that apply now, who is on call, a compensation suggestion within limits, a drafted reply in the guest's language with an English translation, web look-ups, and live call assist that listens and suggests while the call is still going. |
+| **3 · Cases that manage themselves** | One case, many work orders across teams, with a scope (reservation, unit, building, property, portfolio). **The baton** shows the one team that must act next. Cases rewrite their own work orders when the world changes: a technician's note, a partner delay, a new booking, an email. A decision ("hotel tonight") creates the work that follows from it. Every automatic change has a *why*. |
 | **4 · Radar** | Reads everything at 10:00 and opens cases nobody reported yet (see below). |
+| **5 · Monday** | Insights (who held the baton and for how long, how long guests waited, the AI's share of replies, incidents prevented) and the **shift handover** HOW_WE_WORK §11.6 asks for: every case solved / contained / open, written by Gemini 4, and the next team confirms it owns each case. |
 
 ## The playbook is the product
 
@@ -49,16 +50,22 @@ Skipped events are counted as **incidents prevented**. Switch **auto-staff** off
 
 ## Side challenges
 
-- **Gemini** (live core path): classifies every guest message into a playbook case, extracts urgency signals (child, health, danger), writes replies in the guest's language, briefs the colleague, drafts replies, and runs live call assist. The model is picked automatically from your key's model list, or set with `GEMINI_MODEL`. See [`server/llm.ts`](server/llm.ts) and [`server/agent.ts`](server/agent.ts).
-- **Vonage Verify v2** (2FA): two triggers.
+- **Gemini** (live core path, three models, one job each, see [`server/llm.ts`](server/llm.ts)):
+  - **Gemini Decision 1** triages every guest message in about 0.3 s: playbook, language, urgency (0–3), mood and 10 yes/no signals (danger, child, health, wants to move, wants money back, says it's fixed …) as calibrated probabilities. Calibration is used as policy: below 40% confidence the case goes to a person with the model's top three guesses. It also reads photos (what, how severe, health risk, does it match the text).
+  - **Gemini 4 Carbon** writes every guest reply (about 2–3 s) in the guest's language, using only the facts and promises in the playbook brief, and captions photos.
+  - **Gemini 4 Neon** runs the copilot: case brief, drafted replies with translation, live call assist, the shift handover.
+  - Models are picked automatically from your key's model list (overridable via `GEMINI_DECISION_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_MODEL`); without Gemini 4 access it falls back to the newest flash models, then to rules.
+- **Vonage Verify v2** (2FA): three triggers, each with delivery, verification and an access granted / denied result.
   1. Staff login: password, then an SMS code, then access.
-  2. The guest agent is about to reveal a key box code: it sends an SMS code to the phone on the booking, the guest types it in the chat, and the code is checked with Vonage before anything is revealed.
+  2. The guest agent is about to reveal a key box code: it sends an SMS code to the phone on the booking; the guest types it, or on a call simply **reads it out loud**. If the SMS is not entered within 60 s, Vonage **calls** and reads the code (for the guest in a dark staircase with 8% battery).
+  3. **Step-up** when a colleague approves compensation above Guest Communication's limit: a fresh code at the moment of approval, logged on the case.
 
   See [`server/integrations/vonage.ts`](server/integrations/vonage.ts).
-- **Gradium** (voice): a guest standing in a cold staircase with 8% battery can just talk. Speech-to-text is a realtime WebSocket from the browser with a short-lived token (the API key stays on the server), and the answer comes back as speech in a matching voice. The copilot uses the same stream for live call assist. See [`web/src/lib/voice.ts`](web/src/lib/voice.ts).
+- **Gradium** (voice): **Call Arbio** is a hands-free phone call in the browser. The microphone streams to Gradium's realtime STT WebSocket (short-lived token, the API key stays on the server), turn-taking uses Gradium's voice-activity signal, the reply streams back through Gradium's TTS WebSocket (first audio in ~0.3 s, played chunk by chunk), and the guest can **interrupt** the AI just by talking. The voice matches the guest's language. The copilot uses the same stream for live call assist. See [`web/src/lib/voice.ts`](web/src/lib/voice.ts).
 - **Tavily**: the copilot's look-ups (provider outages, emergency pharmacies, family hotels) and the guest agent's own look-ups (a laundromat open on Sunday for the football kits).
 - **Aikido / security**:
-  - Helmet with a strict CSP, rate limits, and input length limits.
+  - `npm audit`: **0 vulnerabilities** (dependencies pinned to exact, patched versions).
+  - Helmet with a strict CSP, rate limits, and input length limits (64 kB JSON; only the photo route takes up to 4 MB, images checked by type and size, served only to their owner or staff).
   - HMAC-signed HttpOnly SameSite=Strict session cookies.
   - Timing-safe comparisons for passwords and codes.
   - No secrets in the client; Gradium gets short-lived tokens only.
@@ -81,10 +88,11 @@ Production: `npm run build && npm start` (one process serves the API and the app
 ## A 3-minute demo
 
 1. **Landing → Radar.** The radar has already found 12 problems in the data that no guest has reported yet.
-2. **Ops console.** At 10:00, 11 guests are waiting. Press *Let the AI answer all*. Open *No heating · Loft 31* and walk through the baton, the work orders (with the owner-consent rule and the next-guest check), and the copilot (brief, conflicts, compensation, rules).
-3. **Guest view → Daniel Okafor** (Studio 11). Tap *"The door does not open…"*. The agent reads the lock (9% battery), asks for the SMS code, and releases the newest key box code with the location. Every step appears on the case.
-4. **Replay.** Press play with auto-staff on. Watch the turnover case re-plan itself when the cleaner is delayed, the wifi repair cancel itself when the provider outage is found, and the Penthouse hold block the 14:20 Airbnb booking. Then open *Incidents that did not happen*.
-5. **Board.** Every open case sits with exactly one team. Switch to *Work orders* to see what each team still has to do.
+2. **Ops console.** At 10:00, 11 guests are waiting. Press *Let the AI answer all* (all answered in ~2 s, each in their own language). Open *No heating · Loft 31* and walk through the baton, the work orders (owner-consent rule, next-guest check), and the copilot.
+3. **Guest view → Daniel Okafor** (Studio 11). Press **Call Arbio** and say *"The door doesn't open, the keypad blinks red."* The agent reads the lock (9% battery), sends the SMS code, Daniel reads it out loud, and gets the newest key box code with the location.
+4. **Guest view → Camille Moreau.** Tap *Send the mould photo*. Decision 1 + Gemini 4 rate it (mould 98%, severity 2.7/3, health risk 93%), the case escalates, the reply says what we see. In the console the copilot shows the triage bars and the photo analysis.
+5. **Replay.** Press play with auto-staff on. Watch the turnover case re-plan itself when the cleaner is delayed, the wifi repair cancel itself when the provider outage is found, and the Penthouse hold block the 14:20 Airbnb booking. Then open *Incidents that did not happen*.
+6. **Insights → Prepare handover.** Who held the baton and for how long, and the end-of-shift handover with "Confirm I own it".
 
 ## Structure
 
@@ -99,6 +107,8 @@ server/
   radar.ts            proactive detectors + 10:00 inbox triage
   replay.ts           situations as timed events, "If" conditions, auto-staff
   facts.ts            facts with provenance, conflict detection
+  vision.ts           guest photos: Decision 1 questions + Gemini 4 caption
+  insights.ts         baton analytics and the shift handover
   availability.ts     calendar, relocation search in HOW_WE_WORK order
   integrations/       vonage, tavily, gradium
 web/src/
