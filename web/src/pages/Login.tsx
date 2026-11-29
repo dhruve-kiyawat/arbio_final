@@ -27,7 +27,8 @@ export default function Login() {
     setErr(""); setBusy(true);
     try {
       await api("/api/auth/verify", { body: { code } });
-      nav("/ops");
+      const next = new URLSearchParams(window.location.search).get("next") || "";
+      nav(next.startsWith("/") && !next.startsWith("//") ? next : "/ops");
     } catch (e: any) { setErr(e.message); setCode(""); } finally { setBusy(false); }
   }
 

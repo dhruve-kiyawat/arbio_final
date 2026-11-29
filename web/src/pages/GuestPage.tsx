@@ -54,7 +54,8 @@ export default function GuestPage() {
   const { rsv = "" } = useParams();
   const v = useLiveVersion(`/api/guest/${rsv}/stream`);
   const { data, error, setData } = useData<any>(`/api/guest/${rsv}`, v);
-  const [open, setOpen] = useState(false);
+  // ?chat=1 opens the help chat straight away (used by the Live view)
+  const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get("chat") === "1");
   const [call, setCall] = useState(false);
   const toast = useToast();
   if (error) return <div className="empty"><h2 className="h2">Reservation not found</h2><Link to="/guest" className="btn btn-outline">Back</Link></div>;

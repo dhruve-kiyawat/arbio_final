@@ -62,7 +62,8 @@ app.use(
         "img-src": ["'self'", "data:", "blob:"],
         "media-src": ["'self'", "blob:", "data:"],
         "connect-src": ["'self'", "wss://api.gradium.ai", "https://api.gradium.ai"],
-        "frame-ancestors": ["'none'"],
+        // only our own Live view may embed a page (side-by-side guest and team); no other site can
+        "frame-ancestors": ["'self'"],
       },
     },
     crossOriginEmbedderPolicy: false,

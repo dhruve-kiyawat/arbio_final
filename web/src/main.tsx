@@ -15,6 +15,7 @@ import Playbook from "./pages/ops/Playbook";
 import Replay from "./pages/ops/Replay";
 import Field from "./pages/ops/Field";
 import Insights from "./pages/ops/Insights";
+import Live from "./pages/Live";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -25,6 +26,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/guest" element={<GuestPicker />} />
           <Route path="/guest/:rsv" element={<GuestPage />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/live" element={<Live />} />
           <Route path="/ops" element={<OpsShell />}>
             <Route index element={<Cases />} />
             <Route path="case/:id" element={<Cases />} />
