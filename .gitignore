@@ -1,0 +1,13 @@
+node_modules/
+web/dist/
+.env
+.env.*
+!.env.example
+data-pack/
+*.log
+.DS_Store
+
+# local scratch
+*.tmp.json
+.cj.txt
+.claude/settings.local.json
