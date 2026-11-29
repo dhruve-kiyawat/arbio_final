@@ -221,6 +221,18 @@ input, textarea, select { font: inherit; color: inherit; }
 .quick button:hover { background: var(--bg-2); }
 .otp-card { margin: 0 16px 10px; padding: 14px; border-radius: 16px; background: var(--brand); color: #121212; }
 .otp-card .input { background: #fff; color: #121212; border-color: rgba(18,18,18,0.3); }
+/* call */
+.call { position: fixed; inset: 0; z-index: 60; background: radial-gradient(120% 80% at 50% 30%, #2a2e1a 0%, #121212 60%); color: #fff; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px; animation: fadeIn 0.25s; }
+.call-orb-wrap { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 220px; }
+.call-orb { width: 168px; height: 168px; border-radius: 999px; background: var(--brand); color: #121212; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 40px; transition: transform 0.08s linear; box-shadow: 0 0 0 18px rgba(221, 242, 153, 0.08), 0 0 0 40px rgba(221, 242, 153, 0.04); }
+.call-orb[data-state="thinking"] { animation: pulse 1s infinite; }
+.call-orb[data-state="listening"] { background: #fff; }
+.call-state { color: rgba(255, 255, 255, 0.75); }
+.call-captions { width: min(560px, 100%); min-height: 110px; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.call-said { font-size: 19px; line-height: 1.4; }
+.call-heard { font-size: 15px; color: rgba(255, 255, 255, 0.55); }
+.call-hangup { width: 68px; height: 68px; border-radius: 999px; background: #d92d20; color: #fff; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 10px 30px rgba(217, 45, 32, 0.4); }
+.call-hangup:hover { background: #b42318; }
 .modal-card { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); background: var(--bg); border-radius: 20px; padding: 24px; box-shadow: 0 24px 64px rgba(0,0,0,0.3); }
 .msg-photo { display: block; width: 100%; max-width: 240px; border-radius: 12px; margin-bottom: 6px; }
 .photo-pending { margin: 0 16px 8px; padding: 8px; border-radius: 12px; background: var(--bg-2); display: flex; gap: 10px; align-items: center; }

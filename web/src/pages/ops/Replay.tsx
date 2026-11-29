@@ -68,7 +68,7 @@ export default function Replay() {
                   <span className="chip">{e.situation}</span>
                   <div>
                     <div className="row" style={{ gap: 6 }}><span className="label">{e.kind.replace("_", " ")} · {e.by}</span></div>
-                    <div className="mt-4" style={{ textDecoration: e.state === "skipped" ? "line-through" : undefined, textDecorationColor: "var(--line-2)" }}>{e.text}</div>
+                    <div className="mt-4" style={{ textDecorationLine: e.state === "skipped" ? "line-through" : "none", textDecorationColor: "var(--line-2)" }}>{e.text}</div>
                     {e.reason && <div className="why">{e.reason}</div>}
                   </div>
                   <span className="row" style={{ justifyContent: "flex-end", gap: 6 }}>

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowUp, Mic, MicOff, X, MessageCircle, Copy, ChevronRight, Wifi, KeyRound, ShieldCheck, Volume2, VolumeX, Sparkles, Camera } from "lucide-react";
+import { ArrowUp, Mic, MicOff, X, MessageCircle, Copy, ChevronRight, Wifi, KeyRound, ShieldCheck, Volume2, VolumeX, Sparkles, Camera, Phone, PhoneOff } from "lucide-react";
 import { toJpeg } from "../lib/image";
 import { api, useData, useLiveVersion, dateLong, hhmm, initials } from "../lib/api";
 import { Logo, Spinner, useToast } from "../components/ui";
-import { VoiceSession, speak, stopSpeaking } from "../lib/voice";
+import { VoiceSession, speak, stopSpeaking, StreamingSpeaker } from "../lib/voice";
 
 // Prompts that match each situation in the data pack, so the demo is one tap away.
 const SUGGEST: Record<string, string[]> = {
@@ -55,6 +55,7 @@ export default function GuestPage() {
   const v = useLiveVersion(`/api/guest/${rsv}/stream`);
   const { data, error, setData } = useData<any>(`/api/guest/${rsv}`, v);
   const [open, setOpen] = useState(false);
+  const [call, setCall] = useState(false);
   const toast = useToast();
   if (error) return <div className="empty"><h2 className="h2">Reservation not found</h2><Link to="/guest" className="btn btn-outline">Back</Link></div>;
   if (!data) return <div className="empty"><Spinner /></div>;
@@ -124,6 +125,9 @@ export default function GuestPage() {
           <section className="g-sec">
             <div><span className="eyebrow">Help</span><h3 className="h3 mt-8">Get help with your stay</h3><p className="small ink2 mt-4">Day and night. We answer in your language, by chat or by voice.</p></div>
             <div className="col gap-12">
+              <button className="help-cta" onClick={() => setCall(true)} style={{ background: "var(--brand)", color: "#121212", borderColor: "var(--brand)" }}>
+                <div><div className="strong">Call Arbio</div><div className="small mt-4" style={{ opacity: 0.75 }}>Just talk, in your language. Hands-free, day and night.</div></div><Phone size={18} />
+              </button>
               <button className="help-cta" onClick={() => setOpen(true)}>
                 <div><div className="strong">Something is wrong</div><div className="small ink2 mt-4">Heating, door, wifi, cleaning, anything. We fix it with you.</div></div><ChevronRight size={18} />
               </button>
@@ -139,7 +143,126 @@ export default function GuestPage() {
           <MessageCircle size={16} />Help{data.messages.length ? ` · ${data.messages.length}` : ""}
         </button>
       )}
-      {open && <ChatSheet data={data} lang={lang} onClose={() => setOpen(false)} onView={setData} />}
+      {open && <ChatSheet data={data} lang={lang} onClose={() => setOpen(false)} onView={setData} onCall={() => setCall(true)} />}
+      {call && <CallOverlay data={data} lang={lang} onClose={() => setCall(false)} onView={setData} />}
+    </div>
+  );
+}
+
+const NUM_WORDS: Record<string, string> = { zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", null: "0", eins: "1", zwei: "2", drei: "3", vier: "4", "fünf": "5", sechs: "6", sieben: "7", acht: "8", neun: "9" };
+/** "nine three four, seven five eight" → "934758" */
+export function spokenDigits(t: string) {
+  return t.toLowerCase().split(/[^a-z0-9äöüß]+/).map((w) => (/^\d+$/.test(w) ? w : NUM_WORDS[w] || "")).join("");
+}
+
+type CallState = "connecting" | "listening" | "thinking" | "speaking" | "ended";
+
+/** Hands-free call with Arbio: Gradium realtime STT in, Gradium streaming TTS out, interrupt by talking. */
+function CallOverlay({ data, lang, onClose, onView }: { data: any; lang: string; onClose: () => void; onView: (v: any) => void }) {
+  const [state, setState] = useState<CallState>("connecting");
+  const [heard, setHeard] = useState("");
+  const [said, setSaid] = useState("");
+  const [level, setLevel] = useState(0);
+  const [secs, setSecs] = useState(0);
+  const sess = useRef<VoiceSession | null>(null);
+  const speaker = useRef(new StreamingSpeaker());
+  const busy = useRef(false);
+  const live = useRef(true);
+  const toast = useToast();
+  const viewRef = useRef(data);
+  viewRef.current = data;
+
+  async function say(text: string) {
+    setSaid(text.replace(/\bArbio\s*$/, "").trim());
+    setState("speaking");
+    await speaker.current.speak(data.id, text, lang);
+    if (live.current) setState("listening");
+  }
+
+  async function handleTurn(t: string) {
+    if (busy.current || !t.trim()) return;
+    busy.current = true;
+    speaker.current.stop();
+    setHeard(t);
+    setState("thinking");
+    try {
+      const pending = viewRef.current.verification?.pending;
+      const digits = spokenDigits(t);
+      if (pending && digits.length >= 4 && digits.length <= 8) {
+        // the guest reads the SMS code out loud
+        const r = await api(`/api/guest/${data.id}/verify`, { body: { code: digits } });
+        onView(r.view);
+        await say(r.message || "Thank you, you are verified.");
+      } else {
+        const r = await api(`/api/guest/${data.id}/message`, { body: { text: t } });
+        onView(r.view);
+        const extra = r.verify ? ` When the SMS arrives, just read me the six digits.` : "";
+        await say(r.reply + extra);
+      }
+    } catch (e: any) {
+      const msg = e?.status === 401 ? "Sorry, that code did not match. Could you read it again?" : "Sorry, I did not catch that. Could you say it again?";
+      await say(msg);
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  function listen() {
+    const s = new VoiceSession(data.id, lang, {
+      onPartial: (p) => {
+        setHeard(p);
+        // barge-in: the guest talks over the AI → stop speaking and listen
+        if (speaker.current.speaking && p.trim().split(/\s+/).length >= 2) { speaker.current.stop(); setState("listening"); }
+      },
+      onLevel: (l) => { if (!speaker.current.speaking) setLevel(l); },
+      onTurn: (t) => handleTurn(t),
+      onError: (m) => toast(m),
+      onState: (st) => {
+        if (st === "listening" && !busy.current && !speaker.current.speaking) setState("listening");
+        // the browser fallback recogniser ends after each phrase: keep the call open
+        if (st === "stopped" && live.current) setTimeout(() => live.current && listen(), 300);
+      },
+    });
+    sess.current = s;
+    s.start().catch((e) => toast(e?.message || "Microphone blocked"));
+  }
+
+  useEffect(() => {
+    live.current = true;
+    speaker.current.onLevel = setLevel;
+    const first = data.guest.firstName;
+    const greeting = { de: `Hallo ${first}, hier ist Arbio. Wie kann ich helfen?`, fr: `Bonjour ${first}, ici Arbio. Comment puis-je vous aider ?`, it: `Buongiorno ${first}, sono Arbio. Come posso aiutarla?`, es: `Hola ${first}, soy Arbio. ¿En qué puedo ayudarle?` }[lang] || `Hi ${first}, this is Arbio. How can I help?`;
+    say(greeting).then(() => live.current && listen());
+    const timer = setInterval(() => setSecs((s) => s + 1), 1000);
+    return () => { live.current = false; clearInterval(timer); sess.current?.stop(); speaker.current.stop(); };
+  }, []);
+
+  function hangUp() {
+    live.current = false;
+    sess.current?.stop();
+    speaker.current.stop();
+    setState("ended");
+    onClose();
+  }
+
+  const ring = 1 + level * 0.35;
+  return (
+    <div className="call" role="dialog" aria-label="Call with Arbio">
+      <div className="row between" style={{ width: "100%" }}>
+        <span className="label" style={{ color: "rgba(255,255,255,0.6)" }}>Arbio · voice</span>
+        <span className="mono small" style={{ opacity: 0.7 }}>{String(Math.floor(secs / 60)).padStart(2, "0")}:{String(secs % 60).padStart(2, "0")}</span>
+      </div>
+      <div className="call-orb-wrap">
+        <div className="call-orb" data-state={state} style={{ transform: `scale(${ring})` }}><span>A</span></div>
+      </div>
+      <div className="call-state label-ink">{{ connecting: "Connecting…", listening: "Listening", thinking: "Checking for you…", speaking: "Arbio is speaking · talk to interrupt", ended: "Call ended" }[state]}</div>
+      <div className="call-captions">
+        {said && <p className="call-said">{said}</p>}
+        {heard && <p className="call-heard">“{heard}”</p>}
+      </div>
+      {data.verification?.pending && <p className="small" style={{ opacity: 0.75, textAlign: "center" }}>Read the 6-digit SMS code out loud{data.verification.demo ? <> (demo code <b className="mono">{data.verification.demoCode}</b>)</> : null}.</p>}
+      <button className="call-hangup" onClick={hangUp} aria-label="Hang up"><PhoneOff size={26} /></button>
+      <span className="label" style={{ color: "rgba(255,255,255,0.45)" }}>Realtime speech by Gradium</span>
     </div>
   );
 }
@@ -155,7 +278,7 @@ function Tracker({ t }: { t: any }) {
   );
 }
 
-function ChatSheet({ data, lang, onClose, onView }: { data: any; lang: string; onClose: () => void; onView: (v: any) => void }) {
+function ChatSheet({ data, lang, onClose, onView, onCall }: { data: any; lang: string; onClose: () => void; onView: (v: any) => void; onCall: () => void }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [otp, setOtp] = useState("");
@@ -245,6 +368,7 @@ function ChatSheet({ data, lang, onClose, onView }: { data: any; lang: string; o
             <div className="strong">Arbio help</div>
             <div className="label">{listening === "listening" ? "Listening…" : sending ? "Writing…" : "Replies in seconds, day and night"}</div>
           </div>
+          <button className="icon-btn" onClick={() => { sess.current?.stop(); stopSpeaking(); onCall(); }} aria-label="Call Arbio" title="Call Arbio (hands-free)"><Phone size={16} /></button>
           <button className="icon-btn" onClick={() => { setSpeakReplies(!speakReplies); if (speakReplies) stopSpeaking(); }} aria-label="Read replies aloud" title="Read replies aloud">{speakReplies ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
           <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>

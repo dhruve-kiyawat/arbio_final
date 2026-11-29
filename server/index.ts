@@ -17,7 +17,7 @@ import { copilotFor, caseBrief, draftReply, liveAssist } from "./copilot.js";
 import { initLLM, llmStatus, llmText } from "./llm.js";
 import { startVerification, checkVerification, vonageEnabled } from "./integrations/vonage.js";
 import { tavilySearch, tavilyEnabled } from "./integrations/tavily.js";
-import { gradiumToken, gradiumTTS, gradiumEnabled } from "./integrations/gradium.js";
+import { gradiumToken, gradiumTTS, gradiumEnabled, VOICES } from "./integrations/gradium.js";
 import type { Case } from "./types.js";
 import { getPhoto, resetPhotos, ALLOWED_MIME } from "./vision.js";
 
@@ -273,8 +273,10 @@ app.post("/api/guest/:rsv/verify/resend", authLimiter, wrap(async (req, res) => 
 }));
 
 app.get("/api/guest/:rsv/voice-token", guestLimiter, wrap(async (req, res) => {
-  if (!isRes(req.params.rsv) || !resById(req.params.rsv)) return res.status(404).json({ error: "Reservation not found" });
-  res.json(await gradiumToken());
+  const r = resById(req.params.rsv);
+  if (!isRes(req.params.rsv) || !r) return res.status(404).json({ error: "Reservation not found" });
+  const lang = str(req.query.lang, 5) || r.guest?.preferredLanguage || "en";
+  res.json({ ...(await gradiumToken()), voiceId: VOICES[lang] || VOICES.en });
 }));
 app.post("/api/guest/:rsv/tts", guestLimiter, wrap(async (req, res) => {
   const r = resById(req.params.rsv);

@@ -67,8 +67,16 @@ export class VoiceSession {
   }
 
   private startMic() {
-    this.ctx = new AudioContext({ sampleRate: 24000 });
-    const src = this.ctx.createMediaStreamSource(this.stream!);
+    let src: MediaStreamAudioSourceNode;
+    try {
+      this.ctx = new AudioContext({ sampleRate: 24000 });
+      src = this.ctx.createMediaStreamSource(this.stream!);
+    } catch {
+      // some browsers (Firefox) only record at the device rate: record there and downsample
+      try { this.ctx?.close(); } catch {}
+      this.ctx = new AudioContext();
+      src = this.ctx.createMediaStreamSource(this.stream!);
+    }
     this.proc = this.ctx.createScriptProcessor(4096, 1, 1);
     const ratio = this.ctx.sampleRate / 24000;
     this.proc.onaudioprocess = (e) => {
@@ -141,6 +149,94 @@ export class VoiceSession {
     this.stream?.getTracks().forEach((t) => t.stop());
     try { this.fallback?.stop(); } catch {}
     this.cb.onState?.("stopped");
+  }
+}
+
+/**
+ * Streaming speech for calls: Gradium TTS over a WebSocket, 48 kHz PCM chunks scheduled gaplessly
+ * as they arrive, so the guest hears the first words while the rest is still being synthesised.
+ * stop() cuts it off at once (barge-in).
+ */
+export class StreamingSpeaker {
+  private ctx: AudioContext | null = null;
+  private ws: WebSocket | null = null;
+  private sources: AudioBufferSourceNode[] = [];
+  private nextTime = 0;
+  speaking = false;
+  onLevel?: (l: number) => void;
+
+  async speak(rsv: string, text: string, lang: string): Promise<"done" | "stopped" | "fallback"> {
+    this.stop();
+    const clean = text.replace(/\n+/g, " ").replace(/\bArbio\s*$/, "").trim();
+    let tok: any = null;
+    try {
+      const r = await fetch(`/api/guest/${rsv}/voice-token?lang=${encodeURIComponent(lang)}`);
+      if (r.ok) tok = await r.json();
+    } catch { /* fall back */ }
+    if (!tok?.token) { await speak(rsv, clean, lang); return "fallback"; }
+    this.ctx = this.ctx || new AudioContext({ sampleRate: 48000 });
+    if (this.ctx.state === "suspended") await this.ctx.resume();
+    this.nextTime = this.ctx.currentTime + 0.05;
+    this.speaking = true;
+    return new Promise((resolve) => {
+      const url = new URL("wss://api.gradium.ai/api/speech/tts");
+      url.searchParams.set("token", tok.token);
+      const ws = new WebSocket(url.toString());
+      this.ws = ws;
+      let ended = false;
+      const finish = (how: "done" | "stopped") => {
+        if (!this.speaking && how === "done") return;
+        const wait = Math.max(0, (this.nextTime - (this.ctx?.currentTime || 0)) * 1000);
+        setTimeout(() => { if (this.ws === ws || how === "stopped") { this.speaking = false; resolve(how); } }, how === "done" ? wait : 0);
+      };
+      ws.onopen = () => ws.send(JSON.stringify({ type: "setup", voice_id: tok.voiceId, model_name: "default", output_format: "pcm" }));
+      ws.onmessage = (ev) => {
+        let m: any;
+        try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.type === "ready") {
+          // send word-aligned pieces so the server can start speaking early
+          for (const part of clean.match(/[^.!?]+[.!?]*\s*/g) || [clean]) ws.send(JSON.stringify({ type: "text", text: part.trim() }));
+          ws.send(JSON.stringify({ type: "end_of_stream" }));
+        } else if (m.type === "audio" && this.ctx && this.speaking) {
+          const bin = atob(m.audio);
+          const pcm = new Int16Array(bin.length / 2);
+          for (let i = 0; i < pcm.length; i++) pcm[i] = (bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8)) << 16 >> 16;
+          const buf = this.ctx.createBuffer(1, pcm.length, 48000);
+          const ch = buf.getChannelData(0);
+          let sum = 0;
+          for (let i = 0; i < pcm.length; i++) { ch[i] = pcm[i] / 32768; sum += ch[i] * ch[i]; }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(this.ctx.destination);
+          const at = Math.max(this.nextTime, this.ctx.currentTime + 0.02);
+          src.start(at);
+          this.nextTime = at + buf.duration;
+          this.sources.push(src);
+          const level = Math.min(1, Math.sqrt(sum / pcm.length) * 5);
+          setTimeout(() => this.onLevel?.(level), Math.max(0, (at - this.ctx.currentTime) * 1000));
+          src.onended = () => { this.sources = this.sources.filter((s) => s !== src); if (ended && !this.sources.length) finish("done"); };
+        } else if (m.type === "end_of_stream") {
+          ended = true;
+          if (!this.sources.length) finish("done");
+        } else if (m.type === "error") {
+          ended = true;
+          finish("done");
+        }
+      };
+      ws.onerror = () => { ended = true; finish("done"); };
+      (this as any)._resolveStop = () => resolve("stopped");
+    });
+  }
+
+  stop() {
+    const wasSpeaking = this.speaking;
+    this.speaking = false;
+    try { this.ws?.close(); } catch {}
+    this.ws = null;
+    for (const s of this.sources) { try { s.stop(); } catch {} }
+    this.sources = [];
+    this.onLevel?.(0);
+    if (wasSpeaking) (this as any)._resolveStop?.();
   }
 }
 
