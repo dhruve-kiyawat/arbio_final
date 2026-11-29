@@ -8,10 +8,13 @@ import { Spinner, useToast } from "../../components/ui";
 const fmtMin = (m: number | null) => (m == null ? "–" : m < 1 ? "<1 min" : m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`);
 
 /** One horizontal bar per row. Single series → one hue, value at the bar end, hover tooltip, table view. */
-function BarList({ title, sub, rows, unit, stacked }: {
+function BarList({ title, sub, rows, unit, stacked, series, labelHead = "Team" }: {
   title: string; sub: string; unit: string;
   rows: { key: string; label: string; value: number; overdue?: number; tip: string }[];
   stacked?: boolean;
+  /** Two named series instead of on time / overdue: `overdue` then holds the second series. */
+  series?: [string, string];
+  labelHead?: string;
 }) {
   const [hover, setHover] = useState<{ x: number; y: number; tip: string } | null>(null);
   const [table, setTable] = useState(false);
@@ -22,15 +25,20 @@ function BarList({ title, sub, rows, unit, stacked }: {
         <div><h3 className="h3">{title}</h3><p className="small muted mt-4">{sub}</p></div>
         <button className={`btn btn-sm ${table ? "btn-primary" : "btn-outline"}`} onClick={() => setTable(!table)} aria-pressed={table}><Table2 size={12} />Table</button>
       </div>
-      {stacked && !table && (
+      {stacked && !table && (series ? (
+        <div className="row mt-12 small" style={{ gap: 14 }}>
+          <span className="row" style={{ gap: 6 }}><i className="swatch bar-s1" />{series[0]}</span>
+          <span className="row" style={{ gap: 6 }}><i className="swatch bar-s2" />{series[1]}</span>
+        </div>
+      ) : (
         <div className="row mt-12 small" style={{ gap: 14 }}>
           <span className="row" style={{ gap: 6 }}><i className="swatch" style={{ background: "var(--ink)" }} />on time</span>
           <span className="row" style={{ gap: 6 }}><i className="swatch" style={{ background: "var(--red)" }} /><AlertCircle size={12} />overdue</span>
         </div>
-      )}
+      ))}
       {table ? (
         <table className="data-table mt-12">
-          <thead><tr><th>Team</th><th>{unit}</th>{stacked && <th>overdue</th>}</tr></thead>
+          <thead><tr><th>{labelHead}</th><th>{unit}</th>{stacked && <th>{series ? series[1] : "overdue"}</th>}</tr></thead>
           <tbody>{rows.map((r) => <tr key={r.key}><td>{r.label}</td><td className="mono">{r.value}</td>{stacked && <td className="mono">{r.overdue}</td>}</tr>)}</tbody>
         </table>
       ) : (
@@ -42,8 +50,8 @@ function BarList({ title, sub, rows, unit, stacked }: {
               <div key={r.key} className="bar-row" onMouseMove={(e) => setHover({ x: e.clientX, y: e.clientY, tip: r.tip })}>
                 <span className="bar-label">{r.label}</span>
                 <span className="bar-track">
-                  {onTime > 0 && <span className="bar-fill" style={{ width: `${(onTime / max) * 100}%`, borderRadius: late ? "0" : undefined }} />}
-                  {late > 0 && <span className="bar-fill bar-late" style={{ width: `${(late / max) * 100}%` }} />}
+                  {onTime > 0 && <span className={`bar-fill${series ? " bar-s1" : ""}`} style={{ width: `${(onTime / max) * 100}%`, borderRadius: late ? "0" : undefined }} />}
+                  {late > 0 && <span className={`bar-fill ${series ? "bar-s2" : "bar-late"}`} style={{ width: `${(late / max) * 100}%` }} />}
                 </span>
                 <span className="bar-value mono">{r.value}{unit === "hours" ? " h" : ""}</span>
               </div>
@@ -94,19 +102,25 @@ export default function Insights() {
         {data.clickhouse && (
           <div className="panel mt-16 row wrap" style={{ gap: 10 }}>
             <span className="chip chip-ink">ClickHouse</span>
-            <span className="small">{data.clickhouse.total.toLocaleString()} events streamed this run · baton time and confidence below computed in ClickHouse in {data.clickhouse.ms} ms (window functions over the event log)</span>
+            <span className="small">{data.clickhouse.total.toLocaleString()} events streamed this run · baton time, replies per hour and AI confidence below computed in ClickHouse in {data.clickhouse.ms} ms (window functions over the event log)</span>
           </div>
         )}
         <div className="charts mt-24">
           <BarList
             title="Baton time by team" sub={data.clickhouse ? "Hours a team had to act next, computed in ClickHouse from every hand-over." : "Hours a team was the one that had to act next, summed over all cases."} unit="hours"
-            rows={(data.clickhouse?.hold?.length ? data.clickhouse.hold.map((h: any) => ({ ...h, label: data.hold.find((x: any) => x.team === h.team)?.label || h.team, holdingNow: data.hold.find((x: any) => x.team === h.team)?.holdingNow ?? 0 })) : data.hold)
+            rows={(data.clickhouse?.hold?.length ? data.clickhouse.hold.filter((h: any) => h.hours > 0).map((h: any) => ({ ...h, label: data.hold.find((x: any) => x.team === h.team)?.label || data.tasks.find((x: any) => x.team === h.team)?.label || h.team, holdingNow: data.hold.find((x: any) => x.team === h.team)?.holdingNow ?? 0 })) : data.hold)
               .map((h: any) => ({ key: h.team, label: h.label, value: h.hours, tip: `${h.label}: ${h.hours} h holding the baton · holds ${h.holdingNow} open case${h.holdingNow === 1 ? "" : "s"} now` }))}
           />
           <BarList
             title="Open work orders by team" sub="What each team still has to do. Overdue in red." unit="open" stacked
             rows={data.tasks.map((t: any) => ({ key: t.team, label: t.label, value: t.open, overdue: t.overdue, tip: `${t.label}: ${t.open} open · ${t.overdue} overdue` }))}
           />
+          {data.clickhouse?.perHour?.some((h: any) => h.ai + h.staff > 0) && (
+            <BarList
+              title="Who answered, hour by hour" sub="Replies to guests per hour (Berlin time), from ClickHouse." unit="replies" stacked series={["AI agent", "Colleague"]} labelHead="Hour"
+              rows={data.clickhouse.perHour.filter((h: any) => h.ai + h.staff > 0).map((h: any) => ({ key: h.hour, label: h.hour, value: h.ai + h.staff, overdue: h.staff, tip: `${h.hour}: ${h.ai} by the AI agent · ${h.staff} by colleagues · ${h.guest} guest message${h.guest === 1 ? "" : "s"}` }))}
+            />
+          )}
           {data.clickhouse?.triage?.length > 0 && (
             <BarList
               title="How sure the AI was" sub="Gemini Decision 1 confidence per guest message, from ClickHouse. Under 40% a person decides." unit="messages"

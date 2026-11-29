@@ -135,8 +135,9 @@ export async function chInsights(nowSim: number) {
           WHERE team != 'closed' GROUP BY team ORDER BY hours DESC`),
       ch(`SELECT kind, count() AS n FROM ${db}.events WHERE run_id = '${run}' GROUP BY kind ORDER BY n DESC`),
       ch(`SELECT floor(value * 10) / 10 AS bucket, count() AS n FROM ${db}.events WHERE run_id = '${run}' AND kind = 'triage' GROUP BY bucket ORDER BY bucket`),
-      ch(`SELECT toStartOfHour(sim_ts) AS hour, countIf(kind = 'guest_message') AS guest, countIf(kind = 'ai_reply') AS ai, countIf(kind = 'staff_message') AS staff
-          FROM ${db}.events WHERE run_id = '${run}' GROUP BY hour ORDER BY hour`),
+      ch(`SELECT toStartOfHour(sim_ts, 'Europe/Berlin') AS h, formatDateTime(h, '%a %H:00') AS hour,
+                 countIf(kind = 'guest_message') AS guest, countIf(kind = 'ai_reply') AS ai, countIf(kind = 'staff_message') AS staff
+          FROM ${db}.events WHERE run_id = '${run}' GROUP BY h, hour ORDER BY h`),
     ]);
     st.lastMs = Date.now() - started;
     const total = kinds.data.reduce((s: number, r: any) => s + Number(r.n), 0);

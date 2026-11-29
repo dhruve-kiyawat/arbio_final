@@ -28,6 +28,8 @@
   --r-card: 20px;
   --r: 10px;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -35,7 +37,7 @@
     --bg: #121212; --bg-2: #1b1b1b; --bg-3: #262626; --raised: #181818; --ink: #f5f5f5; --ink-2: #b9b9b9; --muted: #8a8a8a;
     --line: rgba(255, 255, 255, 0.1); --line-2: rgba(255, 255, 255, 0.2); --inverse: #f5f5f5; --inverse-ink: #121212;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.3);
-    --red-bg: #2a1210; --amber-bg: #2a1d0b; --green-bg: #0d2318; --blue-bg: #0e1c33; --red: #f97066; --amber: #fdb022; --green: #47cd89; --blue: #84caff;
+    --red-bg: #2a1210; --amber-bg: #2a1d0b; --green-bg: #0d2318; --blue-bg: #0e1c33; --red: #f97066; --amber: #fdb022; --green: #47cd89; --blue: #84caff; --series-1: #3987e5; --series-2: #d95926;
     color-scheme: dark;
   }
 }
@@ -43,7 +45,7 @@
   --bg: #121212; --bg-2: #1b1b1b; --bg-3: #262626; --raised: #181818; --ink: #f5f5f5; --ink-2: #b9b9b9; --muted: #8a8a8a;
   --line: rgba(255, 255, 255, 0.1); --line-2: rgba(255, 255, 255, 0.2); --inverse: #f5f5f5; --inverse-ink: #121212;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.3);
-  --red-bg: #2a1210; --amber-bg: #2a1d0b; --green-bg: #0d2318; --blue-bg: #0e1c33; --red: #f97066; --amber: #fdb022; --green: #47cd89; --blue: #84caff;
+  --red-bg: #2a1210; --amber-bg: #2a1d0b; --green-bg: #0d2318; --blue-bg: #0e1c33; --red: #f97066; --amber: #fdb022; --green: #47cd89; --blue: #84caff; --series-1: #3987e5; --series-2: #d95926;
   color-scheme: dark;
 }
 
@@ -236,6 +238,8 @@ input, textarea, select { font: inherit; color: inherit; }
 .bar-track { display: flex; gap: 2px; height: 12px; border-left: 1px solid var(--line-2); }
 .bar-fill { display: block; height: 100%; background: var(--ink); border-radius: 0 4px 4px 0; }
 .bar-late { background: var(--red); }
+.bar-s1 { background: var(--series-1); }
+.bar-s2 { background: var(--series-2); }
 .bar-value { font-size: 12px; text-align: right; color: var(--ink-2); }
 .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .chart-tip { position: fixed; z-index: 70; pointer-events: none; background: var(--inverse); color: var(--inverse-ink); font-size: 12px; padding: 6px 10px; border-radius: 8px; box-shadow: var(--shadow); max-width: 280px; }

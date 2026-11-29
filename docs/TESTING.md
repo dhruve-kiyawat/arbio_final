@@ -73,7 +73,7 @@ Run before the demo video and before the live pitch. About 20 minutes. Tick each
 ## I. Insights, handover and ClickHouse (2 min)
 
 - [ ] **Insights** tiles show a median wait under a minute, the AI share of replies (~90%), incidents prevented and cases closed.
-- [ ] With ClickHouse connected, a **ClickHouse** strip shows the number of events streamed this run and the query time, and a third chart "How sure the AI was" appears.
+- [ ] With ClickHouse connected, a **ClickHouse** strip shows the number of events streamed this run and the query time (under 100 ms), and two extra charts appear: "Who answered, hour by hour" (AI agent in blue, colleague in orange, Berlin hours) and "How sure the AI was".
 - [ ] **Prepare handover** writes a summary (Gemini 4) within about 15 s and lists open / contained / solved cases. **Confirm I own it** turns into "owned".
 - [ ] In ClickHouse Cloud's SQL console, `SELECT kind, count() FROM baton.events GROUP BY kind` returns rows.
 
