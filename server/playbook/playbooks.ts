@@ -1216,9 +1216,14 @@ export function genericTaskReaction(c: Case, t: Task) {
     }
     timeline(c, { actor: "Baton", kind: "note", text: `Decision "${t.options?.find((o) => o.id === t.chosen)?.label}" → follow-up work created`, why: "A decision is not the end of a task: it creates the next ones" });
   }
+  const nothingLeft = !tasksOf(c.id).some((x) => ["todo", "in_progress", "blocked"].includes(x.status));
   // a fixed case closes itself once nothing is left to do (G4: fix confirmed + guest told)
-  if (c.status === "fixed" && !tasksOf(c.id).some((x) => ["todo", "in_progress", "blocked"].includes(x.status))) {
+  if (c.status === "fixed" && nothingLeft) {
     setStatus(c, "closed", "Baton", "Fix confirmed, guest told, no open work left (G4)");
+  }
+  // internal cases (radar, no guest to confirm) close when every work order is done
+  if (!c.guest && nothingLeft && ["open", "in_progress"].includes(c.status) && t.status === "done") {
+    setStatus(c, "closed", "Baton", "All work orders done, no guest waiting on this case");
   }
 }
 

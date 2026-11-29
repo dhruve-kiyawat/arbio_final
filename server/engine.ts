@@ -143,8 +143,22 @@ export function setTask(t: Task, patch: Partial<Task>, actor = "Baton", why?: st
 
 export const activeTasks = (c: Case) => tasksOf(c.id).filter((t) => ["todo", "in_progress", "blocked"].includes(t.status));
 
-/** The baton: whoever must act next on this case. */
+/** The baton: whoever must act next on this case. Every hand-over is logged (for baton analytics). */
 export function recomputeBaton(c: Case) {
+  const before = `${c.baton?.team}|${c.baton?.person || ""}`;
+  computeBaton(c);
+  const after = `${c.baton.team}|${c.baton.person || ""}`;
+  const log: { team: string; person?: string; at: number }[] = (c.facts.batonLog ||= []);
+  if (!log.length || before !== after || c.status === "closed") {
+    const last = log[log.length - 1];
+    const lastWasClosed = last?.team === "closed";
+    const changedHolder = !last || last.team !== String(c.baton.team) || last.person !== c.baton.person;
+    if (changedHolder || (c.status === "closed" && !lastWasClosed))
+      log.push({ team: c.status === "closed" ? "closed" : c.baton.team, person: c.baton.person, at: world.now });
+  }
+}
+
+function computeBaton(c: Case) {
   if (c.status === "closed") {
     c.baton = { team: "guest_comm", reason: "Closed" };
     return;

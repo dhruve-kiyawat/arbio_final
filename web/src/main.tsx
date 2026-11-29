@@ -14,6 +14,7 @@ import Radar from "./pages/ops/Radar";
 import Playbook from "./pages/ops/Playbook";
 import Replay from "./pages/ops/Replay";
 import Field from "./pages/ops/Field";
+import Insights from "./pages/ops/Insights";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -32,6 +33,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="playbook" element={<Playbook />} />
             <Route path="replay" element={<Replay />} />
             <Route path="field" element={<Field />} />
+            <Route path="insights" element={<Insights />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

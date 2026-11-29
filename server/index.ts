@@ -20,6 +20,7 @@ import { tavilySearch, tavilyEnabled } from "./integrations/tavily.js";
 import { gradiumToken, gradiumTTS, gradiumEnabled, VOICES } from "./integrations/gradium.js";
 import type { Case } from "./types.js";
 import { getPhoto, resetPhotos, ALLOWED_MIME } from "./vision.js";
+import { insights, shiftHandover, confirmOwnership } from "./insights.js";
 
 const PROD = process.env.NODE_ENV === "production";
 // in dev the API sits behind Vite's proxy on 8787; in production one process serves both on PORT
@@ -342,6 +343,15 @@ ops.get("/case/:id", (req, res) => {
 });
 
 ops.get("/photo/:id", (req, res) => sendPhoto(res, req.params.id));
+
+ops.get("/insights", (_req, res) => res.json(insights()));
+ops.post("/handover", wrap(async (req, res) => res.json(await shiftHandover(Math.max(1, Math.min(24, Number(req.body?.hours) || 12))))));
+ops.post("/case/:id/own", (req, res) => {
+  const c = caseById(req.params.id);
+  if (!c) return res.status(404).json({ error: "Case not found" });
+  confirmOwnership(c, staffOf(req)!.name);
+  res.json({ ok: true });
+});
 
 ops.post("/case/:id/brief", wrap(async (req, res) => {
   const c = caseById(req.params.id);

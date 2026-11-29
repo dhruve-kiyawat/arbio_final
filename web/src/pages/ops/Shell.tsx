@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate, useOutletContext, Link } from "react-router-dom";
-import { Inbox, Columns3, Radar as RadarIcon, BookOpen, History, Smartphone, Play, Pause, SkipForward, RotateCcw, FastForward, LogOut } from "lucide-react";
+import { Inbox, Columns3, Radar as RadarIcon, BookOpen, History, Smartphone, Play, Pause, SkipForward, RotateCcw, FastForward, LogOut, BarChart3 } from "lucide-react";
 import { api, useData, useLiveVersion, dayShort, hhmm } from "../../lib/api";
 import { Logo, Spinner, useToast } from "../../components/ui";
 
@@ -61,6 +61,7 @@ export default function OpsShell() {
           <NavLink to="/ops/board"><Columns3 size={19} /><span className="tip">Baton board</span></NavLink>
           <NavLink to="/ops/radar"><RadarIcon size={19} /><span className="badge">{s.radar}</span><span className="tip">Radar</span></NavLink>
           <NavLink to="/ops/replay"><History size={19} /><span className="tip">Replay the day</span></NavLink>
+          <NavLink to="/ops/insights"><BarChart3 size={19} /><span className="tip">Insights & shift handover</span></NavLink>
           <NavLink to="/ops/playbook"><BookOpen size={19} /><span className="tip">Playbook</span></NavLink>
           <NavLink to="/ops/field"><Smartphone size={19} /><span className="tip">Field app</span></NavLink>
         </nav>
