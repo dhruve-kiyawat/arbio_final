@@ -38,7 +38,7 @@ Baton covers all three layers of the challenge, plus a fourth one that came out 
 The challenge says: *the system can know everything about a case and still not know the next move.* So the next move is written down, in [`server/playbook/`](server/playbook):
 
 - **[`ontology.ts`](server/playbook/ontology.ts)**: teams and when they work (from `people.json`), SLAs (urgent 15 min, high 2h, medium same working day, low 24h), compensation limits (our assumption, in one place), and 13 global rules (G1–G13) such as *fix first, compensate second*, *a review threat does not change the amount*, *no code before identity is verified*, *check the next arriving guest*.
-- **[`playbooks.ts`](server/playbook/playbooks.ts)**: 18 guest case types and 8 proactive ones (full reference: [docs/PLAYBOOK.md](docs/PLAYBOOK.md)). Each has steps with the team, what the AI may do alone, escalation triggers, what the guest sees (a short tracker, no more than they need), what nobody may do, tips taken from the data, and the code that turns a concrete situation into work orders.
+- **[`playbooks.ts`](server/playbook/playbooks.ts)**: 19 guest case types (including the safety-first emergency playbook) and 8 proactive ones (full reference: [docs/PLAYBOOK.md](docs/PLAYBOOK.md)). Each has steps with the team, what the AI may do alone, escalation triggers, what the guest sees (a short tracker, no more than they need), what nobody may do, tips taken from the data, and the code that turns a concrete situation into work orders.
 
 **The language model never decides what we do or promise.** Gemini understands the message and phrases the reply. The playbook produces the brief: which facts, which promises, which times. That keeps the agent honest (no invented technician times, no money above limits) and makes every decision explainable on the case timeline.
 
@@ -179,7 +179,7 @@ The public demo leaves the 2FA phone numbers out, so verification codes appear o
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, data model, a guest message end to end, components, radar detectors, replay engine, security, assumptions |
 | [docs/API.md](docs/API.md) | Every REST endpoint (guest, staff, auth) and every external API we call |
-| [docs/PLAYBOOK.md](docs/PLAYBOOK.md) | All 26 case types and 13 rules, generated from the code |
+| [docs/PLAYBOOK.md](docs/PLAYBOOK.md) | All 27 case types and 13 rules, generated from the code |
 
 ## Troubleshooting
 
