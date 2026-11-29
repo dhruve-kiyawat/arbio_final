@@ -1,0 +1,39 @@
+# Render Blueprint: one always-on Node web service that serves the API and the built web app.
+# Render → New → Blueprint → pick this repo. Values marked `sync: false` are asked for once
+# in the Render dashboard (paste them from your own .env); they never live in this file.
+#
+# The 2FA phone numbers are left out on purpose: on the public demo, verification codes are
+# shown on screen so anyone can try the staff login and the guest lockout without our phone.
+services:
+  - type: web
+    name: baton-arbio
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: STAFF_PASSWORD
+        value: arbio-demo
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VONAGE_API_KEY
+        sync: false
+      - key: VONAGE_API_SECRET
+        sync: false
+      - key: GRADIUM_API_KEY
+        sync: false
+      - key: CLICKHOUSE_URL
+        sync: false
+      - key: CLICKHOUSE_USER
+        value: default
+      - key: CLICKHOUSE_PASSWORD
+        sync: false
+      - key: CLICKHOUSE_DATABASE
+        value: baton

@@ -123,6 +123,16 @@ npm run dev                 # API on :8787, app on http://localhost:5173
 
 **Production build:** `npm run build && npm start` (one process serves the API and the built app on `PORT`).
 
+### Deploy (Render)
+
+Baton keeps the live Saturday in memory and runs a background clock, so it runs as one always-on Node process (not as serverless functions). [`render.yaml`](render.yaml) sets this up on Render's free plan:
+
+1. Render → **New → Blueprint** → pick this repository.
+2. Paste the values Render asks for from your `.env` (Gemini, Vonage, Gradium, ClickHouse). `SESSION_SECRET` is generated for you.
+3. Deploy. Health check: `/api/health`.
+
+The public demo leaves the 2FA phone numbers out, so verification codes appear on screen and anyone can try the staff login and the guest lockout. Set `STAFF_2FA_PHONE` / `GUEST_2FA_PHONE` to send real SMS. The free plan sleeps after 15 minutes without visits; the first request wakes it in about a minute, and the world starts again at Saturday 10:00.
+
 **Without any keys** everything still runs: rule-based understanding, demo 2FA codes, browser speech. Add keys to light up each partner.
 
 ### Environment variables (`.env`)
