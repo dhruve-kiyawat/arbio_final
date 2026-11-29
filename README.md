@@ -38,7 +38,7 @@ Baton covers all three layers of the challenge, plus a fourth one that came out 
 The challenge says: *the system can know everything about a case and still not know the next move.* So the next move is written down, in [`server/playbook/`](server/playbook):
 
 - **[`ontology.ts`](server/playbook/ontology.ts)**: teams and when they work (from `people.json`), SLAs (urgent 15 min, high 2h, medium same working day, low 24h), compensation limits (our assumption, in one place), and 13 global rules (G1–G13) such as *fix first, compensate second*, *a review threat does not change the amount*, *no code before identity is verified*, *check the next arriving guest*.
-- **[`playbooks.ts`](server/playbook/playbooks.ts)**: 16 guest case types and 8 proactive ones. Each has steps with the team, what the AI may do alone, escalation triggers, what the guest sees (a short tracker, no more than they need), what nobody may do, tips taken from the data, and the code that turns a concrete situation into work orders.
+- **[`playbooks.ts`](server/playbook/playbooks.ts)**: 18 guest case types and 8 proactive ones (full reference: [docs/PLAYBOOK.md](docs/PLAYBOOK.md)). Each has steps with the team, what the AI may do alone, escalation triggers, what the guest sees (a short tracker, no more than they need), what nobody may do, tips taken from the data, and the code that turns a concrete situation into work orders.
 
 **The language model never decides what we do or promise.** Gemini understands the message and phrases the reply. The playbook produces the brief: which facts, which promises, which times. That keeps the agent honest (no invented technician times, no money above limits) and makes every decision explainable on the case timeline.
 
@@ -92,17 +92,84 @@ Skipped events are counted as **incidents prevented**. Switch **auto-staff** off
 
 Every integration has a fallback, so the app runs with an empty `.env`: rule-based language, demo OTP codes shown on screen, browser speech.
 
-## Run it
+## Partner technologies
+
+| Partner | What it does in Baton | Where |
+|---|---|---|
+| **Google Gemini** | **Decision 1** triages every message and photo (calibrated probabilities); **Gemini 4 Carbon** writes guest replies and photo captions; **Gemini 4 Neon** runs the copilot, drafts and the shift handover | `server/llm.ts`, `server/agent.ts`, `server/vision.ts`, `server/copilot.ts` |
+| **Vonage** | Verify v2 2FA: staff login, before any door / key box code, step-up on compensation above limits; SMS first, then a voice call | `server/integrations/vonage.ts` |
+| **Gradium** | Realtime speech-to-text and streaming text-to-speech for the hands-free **Call Arbio** line and live call assist | `web/src/lib/voice.ts`, `server/integrations/gradium.ts` |
+| **Aikido** | Security scan of this repository; dependencies pinned and patched (`npm audit`: 0) | whole repo |
+| **Tavily** | Copilot look-ups (outages, pharmacies, hotels) and the agent's own look-ups (laundromat open on Sunday). Live when `TAVILY_API_KEY` is set | `server/integrations/tavily.ts` |
+
+## Setup and installation
+
+**Requirements:** Node.js 22 or newer (developed on Node 24), npm 10+, a modern browser (Chrome or Edge recommended for voice). Works on Windows, macOS and Linux.
 
 ```bash
+git clone https://github.com/dhruve-kiyawat/arbio_final.git
+cd arbio_final
 npm install
-cp .env.example .env      # add the keys you have
-npm run dev               # API on :8787, app on :5173
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+npm run dev                 # API on :8787, app on http://localhost:5173
 ```
 
-Open http://localhost:5173. The staff login is any colleague email from `people.json` (e.g. `lena.hartmann@arbio.example`) with password `arbio-demo`, then the SMS code.
+1. Open **http://localhost:5173**.
+2. **Guest view:** pick a guest, open *Get help*, chat, send a photo, or press **Call Arbio**.
+3. **Ops console:** log in with any colleague email from `data/people.json` (for example `lena.hartmann@arbio.example`) and the password `arbio-demo`. Then enter the SMS code. Without Vonage keys the code is shown on screen, clearly labelled as demo mode.
 
-Production: `npm run build && npm start` (one process serves the API and the app on `PORT`).
+**Production build:** `npm run build && npm start` (one process serves the API and the built app on `PORT`).
+
+**Without any keys** everything still runs: rule-based understanding, demo 2FA codes, browser speech. Add keys to light up each partner.
+
+### Environment variables (`.env`)
+
+| Variable | Needed for | Notes |
+|---|---|---|
+| `GEMINI_API_KEY` | Gemini (triage, replies, copilot) | Models are picked automatically: `gemini-decision-1`, `gemini-4-carbon`, `gemini-4-neon` when available, else the newest flash models |
+| `GEMINI_DECISION_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_MODEL` | optional | Override the triage / reply / copilot model |
+| `TRIAGE_MIN_CONFIDENCE` | optional (default `0.4`) | Below this calibrated confidence a person decides |
+| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Vonage 2FA | Verify v2 with Basic auth |
+| `STAFF_2FA_PHONE`, `GUEST_2FA_PHONE` | Vonage 2FA | E.164 without `+`, e.g. `4915112345678` (the data pack's numbers are fake). On a Vonage trial these must be verified test numbers |
+| `VONAGE_VOICE_FALLBACK` | optional (default `1`) | `0` = SMS only, no voice call |
+| `GRADIUM_API_KEY` | Voice | The browser only ever gets short-lived tokens |
+| `TAVILY_API_KEY` | Look-ups | Without it the look-up panel says so |
+| `STAFF_PASSWORD` | Login | Default `arbio-demo` (demo only) |
+| `SESSION_SECRET` | Production | Signs the session cookie |
+| `API_PORT` / `PORT` | optional | Dev API port (8787) / production port |
+| `LLM_DEBUG` | optional | `1` logs every model call with its latency |
+
+### Useful scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | API (tsx watch) + Vite dev server |
+| `npm run build` / `npm start` | Production build / serve |
+| `npm run typecheck` | TypeScript check of server and web |
+| `npm run docs` | Regenerates [docs/PLAYBOOK.md](docs/PLAYBOOK.md) from the playbook code |
+
+## Tech stack
+
+- **Server:** Node.js 24, TypeScript 5.7 run with tsx 4.23, Express 4.22, Helmet 8, express-rate-limit 7.5, dotenv. No database: the data pack is loaded into memory and can be reset to the 10:00 snapshot.
+- **Web:** React 18.3, React Router 7.18, Vite 6.4, lucide-react icons, plain CSS design tokens in Arbio's visual language (Inter Tight, DM Mono, lime `#ddf299`).
+- **Realtime:** Server-Sent Events for live updates; WebSockets from the browser to Gradium for voice.
+- **AI and partner APIs:** listed in [docs/API.md](docs/API.md#external-apis-baton-calls).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, data model, a guest message end to end, components, radar detectors, replay engine, security, assumptions |
+| [docs/API.md](docs/API.md) | Every REST endpoint (guest, staff, auth) and every external API we call |
+| [docs/PLAYBOOK.md](docs/PLAYBOOK.md) | All 26 case types and 13 rules, generated from the code |
+
+## Troubleshooting
+
+- **Port 5173 in use:** Vite picks the next free port and prints it. The API always uses 8787 in dev.
+- **Voice does nothing:** the browser needs microphone permission, and only `localhost` or HTTPS can use the microphone. Without `GRADIUM_API_KEY` the browser's own speech recognition is used (Chrome / Edge).
+- **No SMS arrives:** check `STAFF_2FA_PHONE` / `GUEST_2FA_PHONE` (no `+`). On a Vonage trial the number must be registered as a test number. Leave them empty for on-screen demo codes.
+- **Slow replies:** set `LLM_DEBUG=1` to see per-call latency. Guest replies use the fast model with low thinking; if your key lacks Gemini 4, the newest flash-lite is used.
+- **Start over:** the ⟲ button in the ops top bar resets the world to Saturday 10:00.
 
 ## A 3-minute demo
 
@@ -132,8 +199,23 @@ server/
   integrations/       vonage, tavily, gradium
 web/src/
   pages/GuestPage.tsx Arbio reservation page + chat/voice sheet
-  pages/ops/*         cases + copilot, board, radar, replay, playbook, field app
+  pages/ops/*         cases + copilot, board, radar, replay, insights, playbook, field app
+  lib/voice.ts        Gradium realtime STT + streaming TTS with barge-in
+web/public/demo/      four demo guest photos (generated; the pack describes photos in words)
 data/                 the Arbio data pack (invented data)
+docs/                 architecture, API, playbook reference, screenshots
+scripts/              docs generator
 ```
 
-All data is invented (Arbio data pack). Fonts: Inter Tight and DM Mono stand in for Arbio's licensed faces.
+## How we checked it
+
+- `npm run typecheck` and `npm run build` pass. `npm audit` reports 0 vulnerabilities.
+- A full replay (Saturday 10:00 → Sunday 12:00) with live Gemini models finished with no errors: 15 "If" incidents prevented, every waiting guest answered.
+- Gradium round trip: our own TTS audio streamed into the realtime STT came back word for word.
+- Vonage: credentials checked against the API, login 2FA delivered by SMS, step-up rejects wrong codes and accepts the right one.
+
+## Credits
+
+- Data: the [Arbio BBH 2026 data pack](https://github.com/Namainchick/arbio-bbh-2026). All people, flats and messages in it are invented.
+- Visual language from Arbio's guest reservation page mock. Inter Tight and DM Mono (Google Fonts) stand in for Arbio's licensed faces.
+- Built at BIG BERLIN HACK 2026. Released under the MIT licence (see [LICENSE](LICENSE)).

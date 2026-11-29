@@ -11,3 +11,6 @@ data-pack/
 *.tmp.json
 .cj.txt
 .claude/settings.local.json
+
+# local notes
+SUBMISSION.md

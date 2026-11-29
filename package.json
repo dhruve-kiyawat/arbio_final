@@ -10,7 +10,8 @@
     "dev:web": "vite",
     "build": "vite build",
     "start": "cross-env NODE_ENV=production tsx server/index.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "docs": "tsx scripts/gen-playbook-doc.ts"
   },
   "dependencies": {
     "dotenv": "16.4.7",
