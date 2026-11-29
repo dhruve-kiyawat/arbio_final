@@ -221,6 +221,11 @@ input, textarea, select { font: inherit; color: inherit; }
 .quick button:hover { background: var(--bg-2); }
 .otp-card { margin: 0 16px 10px; padding: 14px; border-radius: 16px; background: var(--brand); color: #121212; }
 .otp-card .input { background: #fff; color: #121212; border-color: rgba(18,18,18,0.3); }
+.msg-photo { display: block; width: 100%; max-width: 240px; border-radius: 12px; margin-bottom: 6px; }
+.photo-pending { margin: 0 16px 8px; padding: 8px; border-radius: 12px; background: var(--bg-2); display: flex; gap: 10px; align-items: center; }
+.photo-pending img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
+.cp-photo { display: grid; grid-template-columns: 72px 1fr; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--line); }
+.cp-photo img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; cursor: zoom-in; }
 .voice-banner { margin: 0 16px 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg-2); font-size: 13px; display: flex; gap: 10px; align-items: center; }
 .bars { display: inline-flex; gap: 2px; align-items: center; height: 16px; }
 .bars i { width: 3px; background: currentColor; border-radius: 2px; transition: height 0.08s; }

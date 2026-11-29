@@ -7,10 +7,14 @@ import {
 } from "./store.js";
 import { PB, PLAYBOOKS, type Brief, relocationDecision } from "./playbook/playbooks.js";
 import { openCase, scopeFor, timeline, escalate, addFlag, guestUpdate, setStatus, setTask, openCasesFor, changed, recomputeBaton, activeTasks, addTaskTo } from "./engine.js";
-import { llmJSON, llmText, llmStatus } from "./llm.js";
-import { TEAMS, GLOBAL_RULES, COMPENSATION } from "./playbook/ontology.js";
+import { llmJSON, llmText, llmStatus, decide, yesNo } from "./llm.js";
+import { TEAMS, GLOBAL_RULES, COMPENSATION, bump } from "./playbook/ontology.js";
+
+/** Below this calibrated confidence the AI does not guess the case type: a person decides. */
+const UNSURE = Number(process.env.TRIAGE_MIN_CONFIDENCE || 0.4);
 import { startVerification } from "./integrations/vonage.js";
 import { tavilySearch, tavilyEnabled } from "./integrations/tavily.js";
+import { savePhoto, getPhoto, analysePhoto, PHOTO_TO_CASE, type PhotoAnalysis } from "./vision.js";
 import { knowledgeText } from "./facts.js";
 
 // ---------------------------------------------------------------- understanding
@@ -59,9 +63,78 @@ export function rulesUnderstand(text: string, res: any): Understanding {
   };
 }
 
+/** Gemini Decision 1 triage: every question about the message in one pass, as calibrated probabilities. */
+async function triage(text: string, res: any, history: string, openCases: Case[], rules: Understanding): Promise<Understanding> {
+  const ru = res ? resolveUnit(res.unitResourceId) : null;
+  const caseTypes: Record<string, string> = {};
+  for (const p of PLAYBOOKS) if ((p.open || p.key === "info") && p.key !== "unclear") caseTypes[p.key] = p.description;
+  caseTypes.followup = "asks for news, answers, thanks, or confirms something about a problem already reported";
+  const LANGS: Record<string, string> = { en: "English", de: "German", fr: "French", it: "Italian", es: "Spanish", pt: "Portuguese", other: "another language" };
+  const questions = {
+    case_type: { type: "choice", instructions: "What is the main reason for the NEW guest message? If it only asks for news about an open case, choose followup.", criteria: caseTypes },
+    language: { type: "choice", instructions: "Language the NEW message is written in", criteria: LANGS },
+    urgency: { type: "score", instructions: "How urgent is it for the guest right now?", criteria: ["can wait a day", "same working day", "within 2 hours", "at once"] },
+    sentiment: { type: "choice", instructions: "The guest's mood in the NEW message", criteria: { calm: "calm or friendly", worried: "worried", frustrated: "frustrated or impatient", angry: "angry or threatening" } },
+    danger: yesNo("Is anyone in immediate danger (fire, gas, locked in, medical emergency)?"),
+    child: yesNo("Is a child or baby affected?"),
+    health: yesNo("Does the guest mention a health problem (illness, asthma, injury, bites)?"),
+    cold: yesNo("Is the guest cold (no heating, cold flat, cold water)?"),
+    wants_move: yesNo("Does the guest ask to move to another flat or for a hotel?"),
+    wants_money: yesNo("Does the guest ask for money back, a refund or compensation?"),
+    wants_cancel: yesNo("Does the guest want to cancel the booking?"),
+    confirms_fixed: yesNo("Does the guest say the problem is solved now or they got in?"),
+    tried_fix: yesNo("Did the guest already try the suggested fix (reset, restart, waiting)?"),
+    work_call: yesNo("Does the guest need the flat or internet for work today?"),
+  };
+  const input = [
+    `Flat: ${ru?.name ?? "?"} (heating: ${ru?.technical?.heating ?? "?"}).`,
+    `Open cases for this guest: ${openCases.map((c) => `${c.type} (${c.title})`).join("; ") || "none"}.`,
+    `Conversation so far:\n${history}`,
+    `NEW MESSAGE:\n${text}`,
+  ].join("\n");
+  const started = Date.now();
+  const a = await decide(input, questions);
+  const p = (k: string) => a[k]?.noul ?? 0;
+  const ct = a.case_type;
+  const alternatives = Object.entries(ct?.probabilities || {}).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([type, pr]) => ({ type, p: pr }));
+  let caseType = ct?.choice || rules.caseType;
+  // a confident rule (e.g. "central heating of the building") refines, never overrides, the model
+  if (caseType === "heating_unit" && rules.caseType === "building_outage") caseType = "building_outage";
+  const sig: string[] = [];
+  if (p("child") > 0.5) sig.push("child");
+  if (p("health") > 0.5) sig.push("health");
+  if (p("danger") > 0.5) sig.push("danger");
+  if (p("cold") > 0.5) sig.push("cold");
+  if (p("work_call") > 0.5) sig.push("work_call");
+  const asks: string[] = [];
+  if (p("wants_move") > 0.5) asks.push(/hotel/i.test(text) ? "hotel" : "move");
+  if (p("wants_money") > 0.5) asks.push("refund");
+  if (p("wants_cancel") > 0.5) asks.push("cancel");
+  const lang = a.language?.choice && a.language.choice !== "other" ? a.language.choice : rules.language;
+  return {
+    caseType,
+    language: lang,
+    summary: text.replace(/\s+/g, " ").slice(0, 200),
+    urgencySignals: Array.from(new Set([...sig, ...rules.urgencySignals.filter((s) => s === "low_phone_battery")])),
+    asks: Array.from(new Set([...asks, ...rules.asks.filter((x) => x === "hotel" && asks.includes("move"))])),
+    confirmsFixed: p("confirms_fixed") > 0.6,
+    sentiment: (a.sentiment?.choice as any) || rules.sentiment,
+    entities: p("tried_fix") > 0.5 ? { resetTried: "yes" } : {},
+    source: "decision",
+    confidence: ct?.confidence,
+    alternatives,
+    signals: Object.fromEntries(Object.entries(a).filter(([, v]) => v.type === "noul").map(([k, v]) => [k, Math.round((v.noul ?? 0) * 100) / 100])),
+    urgency: a.urgency?.score,
+    ms: Date.now() - started,
+  };
+}
+
 async function understand(text: string, res: any, history: string, openCases: Case[]): Promise<Understanding> {
   const rules = rulesUnderstand(text, res);
   if (!llmStatus().enabled) return rules;
+  if (llmStatus().decisionModel) {
+    try { return await triage(text, res, history, openCases, rules); } catch { /* fall through to the text model */ }
+  }
   const types = PLAYBOOKS.filter((p) => p.open || p.key === "info").map((p) => `${p.key}: ${p.description}`).join("\n");
   const ru = res ? resolveUnit(res.unitResourceId) : null;
   try {
@@ -183,8 +256,10 @@ function startCase(type: string, res: any, u: Understanding, text: string): { c:
     primaryReservationId: res.resourceId,
     source: "guest",
     guestSteps: pb.guestSteps,
-    actor: u.source === "gemini" ? "AI agent (Gemini)" : "AI agent",
-    why: `Classified as "${type}" (${u.source}). Signals: ${u.urgencySignals.join(", ") || "none"}.`,
+    actor: u.source === "decision" ? "AI agent (Decision 1)" : u.source === "gemini" ? "AI agent (Gemini)" : "AI agent",
+    why: u.source === "decision"
+      ? `Gemini Decision 1: "${u.caseType}" ${Math.round((u.confidence ?? 0) * 100)}%${u.alternatives?.[1] ? `, next "${u.alternatives[1].type}" ${Math.round(u.alternatives[1].p * 100)}%` : ""}. Urgency ${u.urgency?.toFixed(1) ?? "?"}/3. Signals: ${u.urgencySignals.join(", ") || "none"}.`
+      : `Classified as "${type}" (${u.source}). Signals: ${u.urgencySignals.join(", ") || "none"}.`,
     facts: { history: historyText(res.resourceId, 20) },
   });
   for (const s of u.urgencySignals) addFlag(c, s);
@@ -368,18 +443,39 @@ export interface AgentResult {
   caseId?: string;
   verify?: { purpose: string; to: string; demo: boolean };
   understanding: Understanding;
+  photo?: PhotoAnalysis | null;
 }
 
-export async function handleGuestMessage(resId: string, text: string, opts: { at?: number; attachments?: string[] } = {}): Promise<AgentResult> {
+export async function handleGuestMessage(resId: string, text: string, opts: { at?: number; attachments?: string[]; photo?: { mime: string; data: string } } = {}): Promise<AgentResult> {
   const res = resById(resId);
   if (!res) throw new Error("Unknown reservation");
-  pushMessage(resId, text, { incoming: true, sentBy: null, at: opts.at, attachments: opts.attachments });
-  log({ kind: "guest_message", text: `${guestName(res)}: ${text.slice(0, 120)}`, reservationId: resId, actor: guestName(res) });
+  const attachments = [...(opts.attachments || [])];
+  let photo: PhotoAnalysis | null = null;
+  let photoId: string | undefined;
+  if (opts.photo) {
+    photoId = savePhoto(resId, opts.photo.mime, opts.photo.data, opts.at ?? world.now);
+    attachments.push(`photo:${photoId}`);
+  }
+  pushMessage(resId, text, { incoming: true, sentBy: null, at: opts.at, attachments });
+  log({ kind: "guest_message", text: `${guestName(res)}: ${(text || "(photo)").slice(0, 120)}`, reservationId: resId, actor: guestName(res) });
 
   const open = openCasesFor(resId).filter((c) => c.primaryReservationId === resId || c.scope.reservationIds.includes(resId));
-  const u = await understand(text, res, historyText(resId, 10), open);
+  // look at the photo first: what it shows is part of what the guest is telling us
+  if (photoId) photo = await analysePhoto(getPhoto(photoId)!, text, res.listingName);
+  const triageText = photo?.caption ? `${text}\n[Photo attached, it shows: ${photo.caption}]` : text;
+  const u = await understand(triageText, res, historyText(resId, 10), open);
+  if (photo && PHOTO_TO_CASE[photo.kind] && photo.kindP >= 0.6) {
+    const fromPhoto = PHOTO_TO_CASE[photo.kind];
+    const hasCase = open.some((x) => x.type === fromPhoto || (fromPhoto === "heating_unit" && x.type === "building_outage"));
+    // the picture is clearer than a vague text ("look at this")
+    if (!hasCase && ((u.confidence ?? 0) < 0.6 || ["info", "followup", "unclear"].includes(u.caseType))) {
+      u.caseType = fromPhoto === "heating_unit" && /central heating of the building/i.test(resolveUnit(res.unitResourceId)?.technical?.heating || "") ? "building_outage" : fromPhoto;
+      u.confidence = Math.max(u.confidence ?? 0, photo.kindP);
+    }
+    if (photo.healthRisk > 0.5 && !u.urgencySignals.includes("health")) u.urgencySignals.push("health");
+  }
   if (u.language && text.length > 12) lastLang[resId] = u.language;
-  u.language = lastLang[resId] || u.language;
+  u.language = lastLang[resId] || guestLanguage(resId);
 
   let c: Case | undefined;
   let brief: Brief;
@@ -404,6 +500,11 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
     brief = { handover: false, say: [`Of course. We already refunded ${c.compensation!.offeredEur} EUR for the time without ${c.type === "wifi" ? "internet" : "the service"}, you will see it on your booking within a few days. Sorry again for the trouble.`] };
   } else if (u.caseType === "followup") {
     brief = infoBrief(res, u, text);
+  } else if (u.source === "decision" && (u.confidence ?? 1) < UNSURE && !["info", "followup"].includes(u.caseType)) {
+    // calibrated, not guessed: when the triage is unsure, a person decides (and sees the model's top guesses)
+    const r = startCase("unclear", res, u, text);
+    c = r.c;
+    brief = r.brief;
   } else if (u.caseType !== "info" && PB[u.caseType]?.open) {
     // a related case owned by someone else (e.g. radar opened it) still gets the guest's message
     const r = startCase(u.caseType, res, u, text);
@@ -415,6 +516,27 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
       log({ kind: "ai_reply", text: `Answered by AI alone: ${u.summary.slice(0, 80)}`, reservationId: resId, actor: "AI agent" });
       world.seq.msg += 0;
     }
+  }
+
+  // photos become evidence on the case, and can raise the priority on their own
+  if (photo) {
+    if (c) {
+      c.facts.photos = [...(c.facts.photos || []), { ...photo, at: world.now }];
+      timeline(c, {
+        actor: "AI agent (Decision 1 + Gemini 4)", kind: "note",
+        text: `Photo analysed: ${photo.kind.replace(/_/g, " ")} ${Math.round(photo.kindP * 100)}%, severity ${photo.severity.toFixed(1)}/3, health risk ${Math.round(photo.healthRisk * 100)}%. "${photo.caption}"`,
+        why: "A photo is evidence: it is kept on the case and read by two models",
+      });
+      if (photo.severity >= 2.4 && photo.healthRisk > 0.5) escalate(c, "urgent", `Photo shows a severe problem with a health risk (${photo.severity.toFixed(1)}/3)`);
+      if (c.type === "not_clean" && photo.matchesText > 0.6) addFlag(c, "photo_evidence");
+    }
+    if (photo.caption) brief.say.unshift(`Thank you for the photo. We can see it: ${photo.caption.replace(/\.$/, "")}.`);
+  }
+
+  // keep the triage on the case: the colleague sees why the AI did what it did, with numbers
+  if (c && u.source === "decision") {
+    c.facts.triage = { at: world.now, message: text.slice(0, 240), caseType: u.caseType, confidence: u.confidence, alternatives: u.alternatives, signals: u.signals, urgency: u.urgency, sentiment: u.sentiment, language: u.language, ms: u.ms };
+    if ((u.urgency ?? 0) >= 2.6 && c.priority !== "urgent") escalate(c, bump(c.priority), `Gemini Decision 1 rates urgency ${u.urgency!.toFixed(1)} of 3`);
   }
 
   // the agent looks things up in the outside world when the playbook needs it (Tavily)
@@ -450,7 +572,7 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
     timeline(c, { actor: "AI agent", kind: "note", text: `Identity check started (${v.demoCode ? "demo code" : "Vonage Verify SMS"} to ${v.to}) before sharing the key box code`, why: "Rule G10" });
   }
   changed();
-  return { reply, caseId: c?.id, verify, understanding: u };
+  return { reply, caseId: c?.id, verify, understanding: u, photo };
 }
 
 /** After a successful 2FA, the agent sends what it was holding back. */

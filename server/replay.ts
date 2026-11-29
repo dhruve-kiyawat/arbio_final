@@ -10,6 +10,7 @@ import {
 import { addTaskTo, setTask, timeline, escalate, guestUpdate, setStatus, addFlag, changed, prevented, findCase, openCasesFor, recomputeBaton, scopeFor } from "./engine.js";
 import { handleGuestMessage, pushMessage, releaseAfterVerification, proactiveUpdate } from "./agent.js";
 import { draftReply } from "./copilot.js";
+import { demoPhotoFor } from "./vision.js";
 import { PB, relocationDecision } from "./playbook/playbooks.js";
 import { TEAMS } from "./playbook/ontology.js";
 import { isFree, overlaps } from "./availability.js";
@@ -38,8 +39,10 @@ const skip = (reason: string, prev = true): Verdict => ({ fire: false, reason, p
 // ---------------------------------------------------------------- event handlers
 async function guestMsg(ev: ReplayEvent) {
   const resId = ev.refs.reservationResourceId;
-  const attachments = ev.refs.attachments;
-  const r = await handleGuestMessage(resId, ev.text, { at: ev.at, attachments });
+  const attachments: string[] | undefined = ev.refs.attachments;
+  // the situations describe photos in words; send a real photo so the vision path runs too
+  const photo = attachments?.length ? demoPhotoFor(attachments.join(" ")) : null;
+  const r = await handleGuestMessage(resId, ev.text, { at: ev.at, attachments: photo ? undefined : attachments, photo: photo || undefined });
   // in the replay the guest completes the SMS check on their own phone
   if (r.verify) {
     const v = world.verifications[resId];

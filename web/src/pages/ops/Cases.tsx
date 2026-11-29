@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, Ban, Play as PlayIcon, Send, Sparkles, Search, AlertTriangle, ShieldAlert, Users, Wand2, Phone, PhoneOff, Plus, ChevronDown, Clock, CircleDot, Bot, Lightbulb, BookOpen, Euro, Zap } from "lucide-react";
+import { Check, Ban, Play as PlayIcon, Send, Sparkles, Search, AlertTriangle, ShieldAlert, Users, Wand2, Phone, PhoneOff, Plus, ChevronDown, Clock, CircleDot, Bot, Lightbulb, BookOpen, Euro, Zap, Camera } from "lucide-react";
 import { useOps } from "./Shell";
 import { api, useData, hhmm, dueLabel, whenRel, dayShort } from "../../lib/api";
 import { Team, PrioChip, Prio, Scope, Spinner, useToast, TEAM_META, STATUS_LABEL } from "../../components/ui";
@@ -277,8 +277,12 @@ function Conversations({ c, data, draft, setDraft, reload }: any) {
           const cls = m.isIncoming ? "msg-guest" : m.sentBy === "Baton AI" ? "msg-ai" : m.isAutomation || m.sentBy === "Auto-reply" ? "msg-auto" : "msg-staff";
           return (
             <div key={m.id} className={`msg ${cls}`}>
+              {(m.attachments || []).filter((a: any) => typeof a === "string" && a.startsWith("photo:")).map((a: string) => <img key={a} className="msg-photo" src={`/api/ops/photo/${a.slice(6)}`} alt="Guest photo" />)}
               {m.body}
-              {m.attachments?.length > 0 && <div className="tiny mt-4">📎 {m.attachments.join(" · ")}</div>}
+              {(() => {
+                const other = (m.attachments || []).filter((a: any) => !(typeof a === "string" && a.startsWith("photo:"))).map((a: any) => (typeof a === "string" ? a : a?.description || a?.type || "attachment"));
+                return other.length > 0 ? <div className="tiny mt-4">📎 {other.join(" · ")}</div> : null;
+              })()}
               <div className="msg-meta">{m.isIncoming ? conv.guest : m.sentBy || "Arbio"} · {dayShort(new Date(m.date).getTime())} {hhmm(new Date(m.date).getTime())}</div>
             </div>
           );
@@ -349,6 +353,28 @@ function Copilot({ data, now, onDraft }: { data: any; now: number; onDraft: (d: 
           {brief ? <p className="small pre">{brief.text}</p> : <div className="row small muted"><Spinner />Reading the case…</div>}
         </div>
 
+        {cp.triage && <TriageBlock t={cp.triage} />}
+
+        {cp.photos?.length > 0 && (
+          <div className="cp-block">
+            <div className="label"><Camera size={12} />Guest photos · Decision 1 + Gemini 4</div>
+            {cp.photos.map((p: any) => (
+              <div className="cp-photo" key={p.id}>
+                <a href={`/api/ops/photo/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/ops/photo/${p.id}`} alt={p.caption} /></a>
+                <div>
+                  <div className="row wrap" style={{ gap: 4 }}>
+                    <span className="chip chip-ink">{p.kind.replace(/_/g, " ")} {Math.round(p.kindP * 100)}%</span>
+                    <span className={`chip ${p.severity >= 2.4 ? "chip-red" : p.severity >= 1.5 ? "chip-amber" : ""}`}>severity {p.severity.toFixed(1)}/3</span>
+                    {p.healthRisk > 0.4 && <span className="chip chip-red">health risk {Math.round(p.healthRisk * 100)}%</span>}
+                    {p.matchesText < 0.4 && <span className="chip chip-amber">doesn't match the text</span>}
+                  </div>
+                  <p className="tiny ink2 mt-4">{p.caption}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {cp.conflicts.length > 0 && cp.conflicts.map((k: any, i: number) => (
           <div className="conflict" key={i}>
             <div className="row strong small"><AlertTriangle size={14} />Sources disagree: {k.fact}</div>
@@ -415,6 +441,40 @@ function Copilot({ data, now, onDraft }: { data: any; now: number; onDraft: (d: 
         </div>
       </div>
     </aside>
+  );
+}
+
+const SIGNAL_LABEL: Record<string, string> = { danger: "danger", child: "child affected", health: "health", cold: "cold", wants_move: "wants to move", wants_money: "wants money back", wants_cancel: "wants to cancel", confirms_fixed: "says it's fixed", tried_fix: "already tried the fix", work_call: "needs it for work" };
+
+/** Gemini Decision 1: the calibrated triage behind the AI's last move on this case. */
+function TriageBlock({ t }: { t: any }) {
+  const bar = (p: number, strong?: boolean) => (
+    <span style={{ flex: 1, height: 6, borderRadius: 6, background: "var(--bg-3)", overflow: "hidden" }}>
+      <span style={{ display: "block", height: "100%", width: `${Math.round(p * 100)}%`, background: strong ? "var(--ink)" : "var(--muted)" }} />
+    </span>
+  );
+  const sig = Object.entries(t.signals || {}).filter(([, p]: any) => p >= 0.2).sort((a: any, b: any) => b[1] - a[1]);
+  return (
+    <div className="cp-block">
+      <div className="label"><Zap size={12} />Triage · Gemini Decision 1 {t.ms ? <span className="chip" style={{ height: 18 }}>{t.ms} ms</span> : null}</div>
+      <p className="tiny ink2 ellipsis" title={t.message}>"{t.message}"</p>
+      <div className="col mt-8" style={{ gap: 5 }}>
+        {(t.alternatives || []).map((a: any, i: number) => (
+          <div key={a.type} className="row small" style={{ gap: 8 }}>
+            <span style={{ width: 112 }} className={i === 0 ? "strong" : "ink2"}>{a.type.replace(/_/g, " ")}</span>
+            {bar(a.p, i === 0)}
+            <span className="mono tiny" style={{ width: 34, textAlign: "right" }}>{Math.round(a.p * 100)}%</span>
+          </div>
+        ))}
+      </div>
+      <div className="row wrap mt-8" style={{ gap: 4 }}>
+        <span className="chip">urgency {t.urgency?.toFixed(1)}/3</span>
+        <span className="chip">{t.sentiment}</span>
+        <span className="chip">{String(t.language).toUpperCase()}</span>
+        {sig.map(([k, p]: any) => <span key={k} className={`chip ${p > 0.5 ? "chip-amber" : ""}`}>{SIGNAL_LABEL[k] || k} {Math.round(p * 100)}%</span>)}
+      </div>
+      {t.confidence < 0.4 && <p className="tiny mt-8" style={{ color: "var(--amber)" }}>Below the hand-over threshold: a person decides.</p>}
+    </div>
   );
 }
 

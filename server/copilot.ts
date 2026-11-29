@@ -48,6 +48,8 @@ export function copilotFor(c: Case) {
     lookups: pb?.lookups ? pb.lookups({ c, res, ru: ru || undefined }) : [],
     draftBriefs: drafts,
     compensation: c.compensation ? { ...c.compensation, limits: COMPENSATION } : null,
+    triage: c.facts.triage || null,
+    photos: c.facts.photos || [],
     weekend: isWeekend(world.now),
   };
 }

@@ -1107,6 +1107,44 @@ export const PLAYBOOKS: PlaybookDef[] = [
     },
   },
 
+  // ============================================================== UNCLEAR: the AI is not sure, a person decides
+  {
+    key: "unclear",
+    name: "Unclear request (AI not sure, a person decides)",
+    group: "Requests",
+    scope: "reservation",
+    basePriority: "medium",
+    teams: ["ai_agent", "guest_comm"],
+    description: "The triage's calibrated confidence is too low to pick a playbook. The AI does not guess.",
+    selfHelp: ["Acknowledge, give a time, hand over with the model's top guesses"],
+    steps: [
+      { title: "Gemini Decision 1 confidence below the threshold: no playbook is started", team: "ai_agent" },
+      { title: "Guest gets an honest holding answer with a time", team: "ai_agent" },
+      { title: "Colleague reads, picks the playbook, answers", team: "guest_comm" },
+    ],
+    escalation: ["Danger or health signal above 50% → urgent regardless of confidence"],
+    guestSteps: ["Message received", "A colleague is on it", "Answered"],
+    neverDo: ["Guess a playbook and make promises from it"],
+    tips: ["The copilot shows the model's top guesses and their probabilities."],
+    closeWhen: "A colleague answered and, if needed, started the right playbook.",
+    sources: ["Baton addition: calibrated hand-over"],
+    open: ({ c, u }) => {
+      const guesses = (u?.alternatives || []).map((a) => `${a.type} ${Math.round(a.p * 100)}%`).join(", ");
+      if ((u?.signals?.danger ?? 0) > 0.5 || (u?.signals?.health ?? 0) > 0.5) escalate(c, "urgent", "Danger or health signal while the request is unclear");
+      addTaskTo(c, {
+        title: "Read and decide: the AI was not sure what this is",
+        detail: `Gemini Decision 1 top guesses: ${guesses || "-"}. Pick the playbook and answer the guest.`,
+        team: "guest_comm", kind: "decide", due: due(30), rule: "unclear.decide",
+        why: `Confidence ${Math.round((u?.confidence ?? 0) * 100)}% is below the hand-over threshold`,
+      });
+      guestUpdate(c, 1, "A colleague is reading your message.");
+      return {
+        handover: true,
+        say: [`Thank you for your message. I want to get this right, so a colleague is looking at it now and will answer you by ${hhmm(due(30))}.`],
+      };
+    },
+  },
+
   // ============================================================== LUGGAGE / GENERAL INFO (AI only)
   {
     key: "info",

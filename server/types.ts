@@ -134,5 +134,12 @@ export interface Understanding {
   confirmsFixed: boolean;
   sentiment: "calm" | "worried" | "frustrated" | "angry";
   entities: Record<string, string>;
-  source: "gemini" | "rules";
+  source: "gemini" | "rules" | "decision";
+  /** Calibrated probability of caseType (Gemini Decision 1) */
+  confidence?: number;
+  alternatives?: { type: string; p: number }[];
+  /** All yes/no probabilities from the triage (danger, child, wants_move, ...) */
+  signals?: Record<string, number>;
+  urgency?: number; // 0..3
+  ms?: number;
 }

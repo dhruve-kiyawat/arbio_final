@@ -19,6 +19,7 @@ import { startVerification, checkVerification, vonageEnabled } from "./integrati
 import { tavilySearch, tavilyEnabled } from "./integrations/tavily.js";
 import { gradiumToken, gradiumTTS, gradiumEnabled } from "./integrations/gradium.js";
 import type { Case } from "./types.js";
+import { getPhoto, resetPhotos, ALLOWED_MIME } from "./vision.js";
 
 const PROD = process.env.NODE_ENV === "production";
 // in dev the API sits behind Vite's proxy on 8787; in production one process serves both on PORT
@@ -34,6 +35,7 @@ setTaskHook((c, t) => {
 function boot() {
   resetWorld();
   resetRadar();
+  resetPhotos();
   aiResolved.length = 0;
   ingestInbox();
   runRadar();
@@ -63,7 +65,10 @@ app.use(
     crossOriginEmbedderPolicy: false,
   }),
 );
-app.use(express.json({ limit: "64kb" }));
+// small JSON everywhere; only the guest message route may carry one photo (resized in the browser)
+const smallJson = express.json({ limit: "64kb" });
+const photoJson = express.json({ limit: "4mb" });
+app.use((req, res, next) => (/^\/api\/guest\/[^/]+\/message$/.test(req.path) ? photoJson : smallJson)(req, res, next));
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }));
 const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false });
 const guestLimiter = rateLimit({ windowMs: 60_000, limit: 40, standardHeaders: "draft-7", legacyHeaders: false });
@@ -169,7 +174,7 @@ function sse(req: Request, res: Response) {
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/integrations", (_req, res) =>
   res.json({
-    gemini: { enabled: llmStatus().enabled, model: llmStatus().model, fastModel: llmStatus().fastModel, error: llmStatus().error, calls: llmStatus().calls, lastMs: llmStatus().lastMs },
+    gemini: { enabled: llmStatus().enabled, model: llmStatus().model, fastModel: llmStatus().fastModel, decisionModel: llmStatus().decisionModel, error: llmStatus().error, calls: llmStatus().calls, decisions: llmStatus().decisions, lastMs: llmStatus().lastMs, lastDecisionMs: llmStatus().lastDecisionMs },
     vonage: { enabled: vonageEnabled(), staffPhone: !!process.env.STAFF_2FA_PHONE, guestPhone: !!process.env.GUEST_2FA_PHONE },
     gradium: { enabled: gradiumEnabled() },
     tavily: { enabled: tavilyEnabled() },
@@ -203,7 +208,7 @@ function guestView(resId: string) {
       steps: ru.checkInSteps.filter((s: any) => s.lock?.classification !== "backup").map((s: any) => ({ name: s.name, text: s.accessMethods?.[0]?.instructions || s.description })),
     },
     houseRules: ru.houseRules?.checkOutInstructions || [],
-    messages: (conv?.messages || []).map((m: any) => ({ id: m.id, body: m.body, incoming: m.isIncoming, by: m.isIncoming ? "you" : m.sentBy || "Arbio", at: m.date, ai: m.sentBy === "Baton AI" })),
+    messages: (conv?.messages || []).map((m: any) => ({ id: m.id, body: m.body, incoming: m.isIncoming, by: m.isIncoming ? "you" : m.sentBy || "Arbio", at: m.date, ai: m.sentBy === "Baton AI", photos: (m.attachments || []).filter((a: any) => typeof a === "string" && a.startsWith("photo:")).map((a: string) => a.slice(6)), described: (m.attachments || []).filter((a: any) => typeof a === "object" && a?.description).map((a: any) => a.description) })),
     trackers: cases.map((c) => ({ caseId: c.id, title: PB[c.type]?.name?.split(" (")[0] || c.title, steps: c.guest!.steps, current: c.guest!.current, message: c.guest!.message, updatedAt: c.guest!.updatedAt, closed: c.status === "closed" || c.status === "fixed" })),
     verification: v && !v.verifiedAt && v.startedAt ? { pending: true, to: v.to, demo: !!v.demoCode, demoCode: v.demoCode } : null,
     now: world.now,
@@ -221,10 +226,27 @@ app.post("/api/guest/:rsv/message", guestLimiter, wrap(async (req, res) => {
   const id = req.params.rsv;
   if (!isRes(id) || !resById(id)) return res.status(404).json({ error: "Reservation not found" });
   const text = str(req.body?.text, 1500);
-  if (!text) return res.status(400).json({ error: "Empty message" });
-  const out = await handleGuestMessage(id, text);
+  const p = req.body?.photo;
+  let photo: { mime: string; data: string } | undefined;
+  if (p) {
+    const mime = str(p.mime, 40);
+    const data = typeof p.data === "string" ? p.data : "";
+    if (!ALLOWED_MIME.includes(mime) || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200)) || data.length > 3_500_000) return res.status(400).json({ error: "Photo must be a JPEG, PNG or WebP under 2.5 MB" });
+    photo = { mime, data };
+  }
+  if (!text && !photo) return res.status(400).json({ error: "Empty message" });
+  const out = await handleGuestMessage(id, text, { photo });
   res.json({ ...out, view: guestView(id) });
 }));
+
+function sendPhoto(res: Response, id: string, owner?: string) {
+  const ph = getPhoto(id);
+  if (!ph || (owner && ph.resId !== owner)) return res.status(404).json({ error: "Not found" });
+  res.setHeader("content-type", ph.mime);
+  res.setHeader("cache-control", "private, max-age=3600");
+  res.send(Buffer.from(ph.data, "base64"));
+}
+app.get("/api/guest/:rsv/photo/:id", (req, res) => sendPhoto(res, req.params.id, req.params.rsv));
 
 app.post("/api/guest/:rsv/verify", guestLimiter, wrap(async (req, res) => {
   const id = req.params.rsv;
@@ -316,6 +338,8 @@ ops.get("/case/:id", (req, res) => {
     }),
   });
 });
+
+ops.get("/photo/:id", (req, res) => sendPhoto(res, req.params.id));
 
 ops.post("/case/:id/brief", wrap(async (req, res) => {
   const c = caseById(req.params.id);

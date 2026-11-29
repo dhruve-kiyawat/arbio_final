@@ -2,15 +2,17 @@
 // language, briefing the person who takes over. If no key is set or a call fails, callers fall
 // back to the rule engine, so the product keeps working.
 //
-// Two tiers, picked automatically from the models your key can use:
-//  - fast  (newest flash-lite): the guest path, where every second of waiting counts (~1-2s a call)
-//  - smart (newest flash):      the colleague's copilot (brief, drafts, live assist), where quality counts
+// Three jobs, three models, picked automatically from what your key can use:
+//  - decide (Gemini Decision 1): triage of every guest message as calibrated probabilities (~0.3s)
+//  - fast   (Gemini 4 Carbon, else newest flash-lite): writes the guest's reply (~2-3s)
+//  - smart  (Gemini 4 Neon, else newest flash): the colleague's copilot, where quality counts
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
 export type Tier = "fast" | "smart";
 const models: Record<Tier, string> = { smart: process.env.GEMINI_MODEL || "", fast: process.env.GEMINI_FAST_MODEL || "" };
-let status: { enabled: boolean; model: string; fastModel: string; error?: string; calls: number; failures: number; lastMs?: number } = {
-  enabled: false, model: "", fastModel: "", calls: 0, failures: 0,
+let decisionModel = process.env.GEMINI_DECISION_MODEL || "";
+let status: { enabled: boolean; model: string; fastModel: string; decisionModel: string; error?: string; calls: number; failures: number; decisions: number; lastMs?: number; lastDecisionMs?: number } = {
+  enabled: false, model: "", fastModel: "", decisionModel: "", calls: 0, failures: 0, decisions: 0,
 };
 
 export const llmStatus = () => status;
@@ -23,27 +25,67 @@ export async function initLLM() {
     status = { ...status, enabled: false, error: "GEMINI_API_KEY not set: rule-based language fallback" };
     return;
   }
-  if (!models.smart || !models.fast) {
+  if (!models.smart || !models.fast || !decisionModel) {
     try {
-      const r = await fetch(`${API}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
+      const r = await fetch(`${API}/models?pageSize=300`, { headers: { "x-goog-api-key": key } });
       const j: any = await r.json();
-      const names: string[] = (j.models || [])
+      const all: any[] = j.models || [];
+      const has = (n: string) => all.some((m) => m.name === `models/${n}`);
+      const names: string[] = all
         .filter((m: any) => (m.supportedGenerationMethods || []).includes("generateContent"))
         .map((m: any) => String(m.name).replace("models/", ""))
-        .filter((n: string) => /^gemini-\d/.test(n) && !/embedding|aqa|imagen|tts|audio|image|vision|live|robotics|learnlm|gemma|omni|native/i.test(n));
+        .filter((n: string) => /^gemini-\d/.test(n) && !/embedding|aqa|imagen|tts|audio|image|vision|live|robotics|learnlm|gemma|omni|native|transcribe/i.test(n));
       const stable = (n: string) => (/preview|exp/.test(n) ? -0.05 : 0);
       const flash = names.filter((n) => /flash/.test(n) && !/lite/.test(n)).sort((a, b) => version(b) + stable(b) - version(a) - stable(a));
       const lite = names.filter((n) => /flash-lite/.test(n)).sort((a, b) => version(b) + stable(b) - version(a) - stable(a));
-      models.smart ||= flash[0] || "gemini-2.5-flash";
-      models.fast ||= lite[0] || models.smart;
+      models.smart ||= has("gemini-4-neon") ? "gemini-4-neon" : flash[0] || "gemini-2.5-flash";
+      models.fast ||= has("gemini-4-carbon") ? "gemini-4-carbon" : lite[0] || models.smart;
+      decisionModel ||= all.find((m) => (m.supportedGenerationMethods || []).includes("createDecision"))?.name?.replace("models/", "") || "";
     } catch {
       models.smart ||= "gemini-2.5-flash";
       models.fast ||= "gemini-2.5-flash-lite";
     }
   }
-  status = { ...status, enabled: true, model: models.smart, fastModel: models.fast };
-  console.log(`[llm] Gemini enabled · fast ${models.fast} · smart ${models.smart}`);
+  status = { ...status, enabled: true, model: models.smart, fastModel: models.fast, decisionModel };
+  console.log(`[llm] Gemini enabled · decide ${decisionModel || "-"} · fast ${models.fast} · smart ${models.smart}`);
 }
+
+export interface DecisionAnswer { type: "noul" | "choice" | "score"; confidence: number; noul?: number; choice?: string; score?: number; probabilities?: Record<string, number> }
+
+/**
+ * Gemini Decision 1: one input, many questions, calibrated probabilities back. No text is generated,
+ * so nothing can be invented. `input` is a string or content blocks (text / image).
+ */
+export async function decide(input: string | any[], questions: Record<string, any>, timeoutMs = 8000): Promise<Record<string, DecisionAnswer>> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key || !status.enabled || !decisionModel) throw new Error("decisions disabled");
+  const started = Date.now();
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(`${API}/decisions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ model: decisionModel, input, questions }),
+      signal: ctrl.signal,
+    });
+    const j: any = await r.json();
+    if (!r.ok) throw new Error(j?.error?.message || `HTTP ${r.status}`);
+    status.decisions++;
+    status.lastDecisionMs = Date.now() - started;
+    if (process.env.LLM_DEBUG) console.log(`[llm] decide ${decisionModel} ${status.lastDecisionMs}ms ${Object.keys(questions).length} questions`);
+    return j.answers || {};
+  } catch (e: any) {
+    status.failures++;
+    status.error = `decide: ${String(e?.message || e).slice(0, 180)}`;
+    throw e;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Yes/no question for decide(). */
+export const yesNo = (instructions: string, yes = "yes", no = "no") => ({ type: "noul", instructions, criteria: { true_description: yes, false_description: no } });
 
 // Low thinking keeps answers quick. Models that do not know the setting get it dropped once.
 const thinking: Partial<Record<string, any>> = {};
@@ -101,6 +143,16 @@ export async function llmJSON<T = any>(system: string, user: string, schema?: an
     },
   }, tier);
   return JSON.parse(text.replace(/^```json\s*|\s*```$/g, ""));
+}
+
+/** Multimodal: text + one image in, text out (Gemini 4). */
+export async function llmVision(system: string, user: string, image: { mime: string; data: string }, tier: Tier = "fast"): Promise<string> {
+  const text = await call({
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: user }, { inlineData: { mimeType: image.mime, data: image.data } }] }],
+    generationConfig: { temperature: 0.2 },
+  }, tier, 25000);
+  return text.trim();
 }
 
 export async function llmText(system: string, user: string, temperature = 0.4, tier: Tier = "smart"): Promise<string> {

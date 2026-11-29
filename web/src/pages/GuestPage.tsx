@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowUp, Mic, MicOff, X, MessageCircle, Copy, ChevronRight, Wifi, KeyRound, ShieldCheck, Volume2, VolumeX, Sparkles } from "lucide-react";
+import { ArrowUp, Mic, MicOff, X, MessageCircle, Copy, ChevronRight, Wifi, KeyRound, ShieldCheck, Volume2, VolumeX, Sparkles, Camera } from "lucide-react";
+import { toJpeg } from "../lib/image";
 import { api, useData, useLiveVersion, dateLong, hhmm, initials } from "../lib/api";
 import { Logo, Spinner, useToast } from "../components/ui";
 import { VoiceSession, speak, stopSpeaking } from "../lib/voice";
@@ -23,6 +24,14 @@ const SUGGEST: Record<string, string[]> = {
   "rsv-0a334b7e3d49": ["E sarebbe possibile avere anche un seggiolone? Grazie!"],
   "rsv-640448e63676": ["Hi, I arrive tomorrow at 11:00 by train, can I leave my luggage in the apartment before check-in?"],
   "rsv-e4c67947410e": ["Hi, we land on Dec 3 at 18:00, how do we get the keys?"],
+};
+
+// Demo photos (generated for the demo, the data pack only describes them in words).
+const SAMPLE_PHOTO: Record<string, { file: string; label: string; text: string }> = {
+  "rsv-02979f46a940": { file: "mould", label: "Send the mould photo", text: "Here is a photo of the bathroom ceiling." },
+  "rsv-3eeb36b503f1": { file: "boiler", label: "Send a photo of the boiler", text: "This is what the boiler shows." },
+  "rsv-3a2725a885d0": { file: "bedbugs", label: "Send the photo of the mattress", text: "Here are photos of the bites and the bugs." },
+  "rsv-7d4f21c4d58c": { file: "messy", label: "Send a photo of the bedroom", text: "This is how we found the second bedroom." },
 };
 
 function MapArt({ city }: { city?: string }) {
@@ -156,6 +165,8 @@ function ChatSheet({ data, lang, onClose, onView }: { data: any; lang: string; o
   const [partial, setPartial] = useState("");
   const [level, setLevel] = useState(0);
   const [speakReplies, setSpeakReplies] = useState(false);
+  const [photo, setPhoto] = useState<{ mime: string; data: string; preview: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const sess = useRef<VoiceSession | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const toast = useToast();
@@ -173,15 +184,27 @@ function ChatSheet({ data, lang, onClose, onView }: { data: any; lang: string; o
     if (!first && speakReplies) speak(data.id, ai.body, lang);
   }, [data.messages, speakReplies]);
 
-  async function send(t: string) {
+  async function send(t: string, ph = photo) {
     const body = t.trim();
-    if (!body || sending) return;
-    setText(""); setSending(true);
-    onView({ ...data, messages: [...data.messages, { id: "tmp", body, incoming: true, by: "you", at: new Date(data.now).toISOString() }] });
+    if ((!body && !ph) || sending) return;
+    setText(""); setPhoto(null); setSending(true);
+    onView({ ...data, messages: [...data.messages, { id: "tmp", body, incoming: true, by: "you", at: new Date(data.now).toISOString(), localPhoto: ph?.preview }] });
     try {
-      const r = await api(`/api/guest/${data.id}/message`, { body: { text: body } });
+      const r = await api(`/api/guest/${data.id}/message`, { body: { text: body, photo: ph ? { mime: ph.mime, data: ph.data } : undefined } });
       onView(r.view);
     } catch (e: any) { toast(e.message); } finally { setSending(false); }
+  }
+
+  async function pickFile(f?: File | null) {
+    if (!f) return;
+    try { setPhoto(await toJpeg(f)); } catch (e: any) { toast(e.message); }
+  }
+  async function sendSample() {
+    const s = SAMPLE_PHOTO[data.id];
+    if (!s) return;
+    const blob = await fetch(`/demo/${s.file}.jpg`).then((r) => r.blob());
+    const ph = await toJpeg(blob);
+    send(s.text, ph);
   }
 
   async function verify(e: React.FormEvent) {
@@ -238,6 +261,9 @@ function ChatSheet({ data, lang, onClose, onView }: { data: any; lang: string; o
           {msgs.length === 0 && <div className="empty" style={{ height: "auto", paddingTop: 40 }}><Sparkles size={20} /><span>Tell us what is going on. You can also tap the mic and just talk.</span></div>}
           {msgs.map((m: any) => (
             <div key={m.id} className={`msg ${m.incoming ? "msg-me" : "msg-them"}`}>
+              {(m.photos || []).map((p: string) => <img key={p} className="msg-photo" src={`/api/guest/${data.id}/photo/${p}`} alt="Photo you sent" />)}
+              {m.localPhoto && <img className="msg-photo" src={m.localPhoto} alt="Photo you sent" />}
+              {(m.described || []).map((d: string) => <div key={d} className="tiny" style={{ opacity: 0.7, marginBottom: 4 }}>📎 {d}</div>)}
               {m.body}
               <div className="msg-meta">{m.incoming ? "You" : m.ai ? <>Arbio · AI</> : m.by === "Auto-reply" ? "Arbio · automatic" : `Arbio · ${String(m.by).split(" ")[0]}`} · {hhmm(new Date(m.at).getTime())}</div>
             </div>
@@ -265,13 +291,25 @@ function ChatSheet({ data, lang, onClose, onView }: { data: any; lang: string; o
             <span className="label">Gradium</span>
           </div>
         )}
-        {!text && !sending && suggestions.length > 0 && (
-          <div className="quick">{suggestions.map((s) => <button key={s} onClick={() => send(s)}>{s.length > 64 ? s.slice(0, 62) + "…" : s}</button>)}</div>
+        {!text && !sending && !photo && (suggestions.length > 0 || SAMPLE_PHOTO[data.id]) && (
+          <div className="quick">
+            {SAMPLE_PHOTO[data.id] && <button onClick={sendSample}><Camera size={13} style={{ verticalAlign: -2 }} /> {SAMPLE_PHOTO[data.id].label}</button>}
+            {suggestions.map((s) => <button key={s} onClick={() => send(s)}>{s.length > 64 ? s.slice(0, 62) + "…" : s}</button>)}
+          </div>
+        )}
+        {photo && (
+          <div className="photo-pending fade-in">
+            <img src={photo.preview} alt="Photo to send" />
+            <span className="small grow">Photo ready. Add a few words or just send it.</span>
+            <button className="icon-btn" onClick={() => setPhoto(null)} aria-label="Remove photo"><X size={16} /></button>
+          </div>
         )}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text); }}>
           <button type="button" className="mic" data-on={listening !== "off"} onClick={toggleMic} aria-label="Talk">{listening !== "off" ? <MicOff size={18} /> : <Mic size={18} />}</button>
+          <button type="button" className="mic" onClick={() => fileRef.current?.click()} aria-label="Add a photo"><Camera size={18} /></button>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
           <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a message…" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }} />
-          <button className="send" disabled={!text.trim() || sending} aria-label="Send"><ArrowUp size={18} /></button>
+          <button className="send" disabled={(!text.trim() && !photo) || sending} aria-label="Send"><ArrowUp size={18} /></button>
         </form>
       </aside>
     </>
