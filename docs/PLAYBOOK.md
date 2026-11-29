@@ -48,6 +48,9 @@ The playbook decides what happens in a case: which steps, which team, when to es
 
 | Group | Case type | Key | Starts at | Scope |
 |---|---|---|---|---|
+| Safety | Emergency: gas, fire, smoke, flooding | `emergency` | urgent | unit |
+| Safety | Smoke detector beeping | `smoke_detector` | high | unit |
+| Safety | Bed bugs / pests | `pests` | urgent | unit |
 | Heating & water | No heating or hot water (flat's own boiler) | `heating_unit` | high | reservation |
 | Heating & water | Building-wide outage (central heating, hot water, water, power, lift, house door) | `building_outage` | high | building |
 | Access | Guest cannot get into the flat | `access` | urgent | reservation |
@@ -58,8 +61,6 @@ The playbook decides what happens in a case: which steps, which team, when to es
 | Cleaning | Flat not clean or incomplete on arrival | `not_clean` | high | reservation |
 | Stay changes | Late check-out / early check-in | `turnover` | medium | unit |
 | Stay changes | Guest wants to stay longer | `extension` | medium | reservation |
-| Safety | Smoke detector beeping | `smoke_detector` | high | unit |
-| Safety | Bed bugs / pests | `pests` | urgent | unit |
 | Neighbours | Noise complaint / party | `noise` | high | reservation |
 | Money | Compensation claim / broken promise | `compensation` | high | reservation |
 | Requests | Pet request | `pets` | medium | reservation |
@@ -74,6 +75,87 @@ The playbook decides what happens in a case: which steps, which team, when to es
 | Radar (proactive) | Key pickup closed on arrival day | `sunday_keys` | medium | reservation |
 | Radar (proactive) | Arrivals not charged yet | `unpaid_arrivals` | low | portfolio |
 | Radar (proactive) | Sources disagree | `data_conflict` | medium | portfolio |
+
+## Safety
+
+### Emergency: gas, fire, smoke, flooding · `emergency`
+
+danger to people right now: smell of gas, fire or smoke, carbon monoxide, sparks, a burst pipe or flooding
+
+**Starts at** urgent · **scope** unit · **teams** Central Ops, Property Management
+
+**Steps**
+
+1. Safety instructions to the guest at once (leave, 112) _(Baton AI agent)_
+2. Call the guest within 5 minutes, stay on the line until everyone is safe _(Central Ops)_
+3. On-call PM sends help (gas emergency, plumber, electrician) and informs the owner _(Property Management)_
+
+**The AI may do alone:** Safety instructions first, in the guest's language; 112 for fire brigade, police and ambulance.
+
+**Escalate when:** Always urgent. Anyone hurt or in danger: 112 first, then the on-call PM.
+
+**What the guest sees (tracker):** Safety first → Arbio is calling you → Help is on the way → Safe again
+
+**Never:** Ask the guest to troubleshoot; Make the guest wait for an answer; Talk about money before everyone is safe.
+
+**Knowledge from the data:** The AI never decides that it is safe. A person calls.
+
+**Done when:** Everyone is safe, the cause is fixed, the owner is informed.
+
+_Sources: HOW_WE_WORK: safety first · EU emergency number 112_
+
+### Smoke detector beeping · `smoke_detector`
+
+A smoke detector beeps or chirps.
+
+**Starts at** high · **scope** unit · **teams** Baton AI agent, Property Management, Guest Communication
+
+**Steps**
+
+1. Tell the guest they may twist it off the mount (do not remove the battery) _(Baton AI agent)_
+2. Replace it before the next guest (law: it must be back on the ceiling) _(Property Management)_
+
+**The AI may do alone:** Ei Electronics 10-year detectors: battery cannot be changed. Guest may twist it off the ceiling mount to stop the beep..
+
+**Escalate when:** Next guest arrives today → urgent.
+
+**What the guest sees (tracker):** Problem received → Beeping stopped → Detector replaced
+
+**Never:** Leave a flat without a working smoke detector for the next guest.
+
+**Knowledge from the data:** Katharina has 2 spare detectors in the Vienna office (Mariahilfer Straße). All Hofgarten detectors were installed in 2016, 10-year battery: they are all at end of life now.
+
+**Done when:** New detector installed and tested.
+
+_Sources: Knowledge: Hofgarten smoke detectors_
+
+### Bed bugs / pests · `pests`
+
+Bed bugs, cockroaches or mice. The flat cannot be sold until treated.
+
+**Starts at** urgent · **scope** unit · **teams** Guest Communication, Guest Experience, Property Management, Owner, Central Ops, Cleaning partner, Technician
+
+**Steps**
+
+1. Believe the guest, ask for photos, they do not have to stay _(Guest Communication)_
+2. Refund remaining nights, hotel costs per limits _(Guest Experience)_
+3. Block the flat, relocate the next guests (hold first) _(Central Ops)_
+4. Owner first, then pest control (2 visits, 14 days apart) _(Property Management)_
+5. No normal cleaning: bag the linen, nothing goes to other flats _(Cleaning partner)_
+
+**The AI may do alone:** Guest does not have to stay; Practical advice: wash clothes at 60°C, check luggage seams.
+
+**Escalate when:** Next guest within 48h → urgent relocation.
+
+**What the guest sees (tracker):** Report received → Refund approved → Done
+
+**Never:** Send in a company before the owner agreed (Stadtbahn); Sell the flat again before the second treatment.
+
+**Knowledge from the data:** Herr Lechner (owner, lives in top 9) had a bad experience with pest control in 2023 and wants to choose the company himself. Call him before anyone enters. Schädlingsfrei Wien: first visit in 2–3 working days, second after 14 days. Mateusz Wójcik arrives tomorrow 11:00 (Sunday, the key kiosk is closed). The Penthouse is free from 29.11 until a new Airbnb booking may land at 14:20.
+
+**Done when:** Guest refunded, flat treated twice, next guests moved.
+
+_Sources: Not in HOW_WE_WORK: written with mentors' practice · Knowledge: Stadtbahn owner · people.json Schädlingsfrei Wien_
 
 ## Heating & water
 
@@ -369,61 +451,6 @@ Guest asks to extend the stay, maybe in another flat.
 **Done when:** New dates confirmed, cleaning plan and invoice updated.
 
 _Sources: HOW_WE_WORK §3 · reservations.json · cleaning_and_repairs.json_
-
-## Safety
-
-### Smoke detector beeping · `smoke_detector`
-
-A smoke detector beeps or chirps.
-
-**Starts at** high · **scope** unit · **teams** Baton AI agent, Property Management, Guest Communication
-
-**Steps**
-
-1. Tell the guest they may twist it off the mount (do not remove the battery) _(Baton AI agent)_
-2. Replace it before the next guest (law: it must be back on the ceiling) _(Property Management)_
-
-**The AI may do alone:** Ei Electronics 10-year detectors: battery cannot be changed. Guest may twist it off the ceiling mount to stop the beep..
-
-**Escalate when:** Next guest arrives today → urgent.
-
-**What the guest sees (tracker):** Problem received → Beeping stopped → Detector replaced
-
-**Never:** Leave a flat without a working smoke detector for the next guest.
-
-**Knowledge from the data:** Katharina has 2 spare detectors in the Vienna office (Mariahilfer Straße). All Hofgarten detectors were installed in 2016, 10-year battery: they are all at end of life now.
-
-**Done when:** New detector installed and tested.
-
-_Sources: Knowledge: Hofgarten smoke detectors_
-
-### Bed bugs / pests · `pests`
-
-Bed bugs, cockroaches or mice. The flat cannot be sold until treated.
-
-**Starts at** urgent · **scope** unit · **teams** Guest Communication, Guest Experience, Property Management, Owner, Central Ops, Cleaning partner, Technician
-
-**Steps**
-
-1. Believe the guest, ask for photos, they do not have to stay _(Guest Communication)_
-2. Refund remaining nights, hotel costs per limits _(Guest Experience)_
-3. Block the flat, relocate the next guests (hold first) _(Central Ops)_
-4. Owner first, then pest control (2 visits, 14 days apart) _(Property Management)_
-5. No normal cleaning: bag the linen, nothing goes to other flats _(Cleaning partner)_
-
-**The AI may do alone:** Guest does not have to stay; Practical advice: wash clothes at 60°C, check luggage seams.
-
-**Escalate when:** Next guest within 48h → urgent relocation.
-
-**What the guest sees (tracker):** Report received → Refund approved → Done
-
-**Never:** Send in a company before the owner agreed (Stadtbahn); Sell the flat again before the second treatment.
-
-**Knowledge from the data:** Herr Lechner (owner, lives in top 9) had a bad experience with pest control in 2023 and wants to choose the company himself. Call him before anyone enters. Schädlingsfrei Wien: first visit in 2–3 working days, second after 14 days. Mateusz Wójcik arrives tomorrow 11:00 (Sunday, the key kiosk is closed). The Penthouse is free from 29.11 until a new Airbnb booking may land at 14:20.
-
-**Done when:** Guest refunded, flat treated twice, next guests moved.
-
-_Sources: Not in HOW_WE_WORK: written with mentors' practice · Knowledge: Stadtbahn owner · people.json Schädlingsfrei Wien_
 
 ## Neighbours
 

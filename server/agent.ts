@@ -14,12 +14,14 @@ import { TEAMS, GLOBAL_RULES, COMPENSATION, bump } from "./playbook/ontology.js"
 const UNSURE = Number(process.env.TRIAGE_MIN_CONFIDENCE || 0.4);
 import { startVerification } from "./integrations/vonage.js";
 import { tavilySearch, tavilyEnabled } from "./integrations/tavily.js";
+import { useGeneral, generalOpen } from "./playbook/general.js";
+import { EMERGENCY_RX } from "./playbook/playbooks.js";
 import { savePhoto, getPhoto, analysePhoto, PHOTO_TO_CASE, type PhotoAnalysis } from "./vision.js";
 import { track } from "./integrations/clickhouse.js";
 import { knowledgeText } from "./facts.js";
 
 // ---------------------------------------------------------------- understanding
-const DETECT_ORDER = ["pests", "mould", "smoke_detector", "access", "heating_unit", "wifi", "noise", "not_clean", "broken_item", "parking", "extension", "turnover", "pets", "item_request", "compensation", "info"];
+const DETECT_ORDER = ["emergency", "pests", "mould", "smoke_detector", "access", "heating_unit", "wifi", "noise", "not_clean", "broken_item", "parking", "extension", "turnover", "pets", "item_request", "compensation", "info"];
 
 export function detectLanguage(text: string, fallback = "en") {
   const t = ` ${text.toLowerCase()} `;
@@ -269,7 +271,7 @@ function startCase(type: string, res: any, u: Understanding, text: string): { c:
     facts: { history: historyText(res.resourceId, 20) },
   });
   for (const s of u.urgencySignals) addFlag(c, s);
-  const brief = pb.open ? pb.open({ c, res, ru, u, text }) : { say: [], handover: true };
+  const brief = useGeneral(type, res.resourceId) ? generalOpen(type, { c, res, ru, u, text }) : pb.open ? pb.open({ c, res, ru, u, text }) : { say: [], handover: true };
   if (u.asks.includes("hotel") || u.asks.includes("move")) {
     if (!tasksOf(c.id).some((t) => t.rule === "relocate.decide")) relocationDecision(c, res, ru, "Guest asked to move / for a hotel");
   }
@@ -482,6 +484,12 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
   }
   if (u.language && text.length > 12) lastLang[resId] = u.language;
   u.language = lastLang[resId] || guestLanguage(resId);
+  // safety first: hazard words beat every other playbook; a leak is an urgent repair, not mould
+  const hazard = EMERGENCY_RX.test(text) && !u.confirmsFixed;
+  if (hazard) u.caseType = "emergency";
+  // the model may call a drip an emergency: without hazard words or a danger signal, take its next guess
+  else if (u.caseType === "emergency" && (u.signals?.danger ?? 0) < 0.5) u.caseType = u.alternatives?.find((a) => a.type !== "emergency")?.type || "unclear";
+  if (!hazard && (/\bleak(s|ing)?\b|\bdripping\b|\btropft\b|\bundicht\b|water (is )?(coming|leaking|running) (in|through|from|down)|wasserschaden|fuite d.eau|gotea/i.test(text) && ["mould", "unclear", "info", "building_outage"].includes(u.caseType))) u.caseType = "broken_item";
   track({ sim: world.now, kind: "triage", caseType: u.caseType, reservationId: resId, value: u.confidence ?? 0, text: `${u.source} ${u.caseType} urgency ${u.urgency ?? "-"} signals ${u.urgencySignals.join(",")}`, actor: u.source });
 
   let c: Case | undefined;
@@ -495,10 +503,10 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
   // asking about money, a move or "any news" is about the problem they already have, not a new case
   const isPureInfo = /luggage|bags|gepäck|bagagli|how do we get the keys|sunday|sonntag|pharmacy|apotheke|supermarket/i.test(text);
   const recentlyClosed = world.cases.filter((x) => x.primaryReservationId === resId && x.status === "closed" && world.now - (x.closedAt || 0) < 3 * 86_400_000).sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0))[0];
-  if (sameType) {
+  if (sameType && !(hazard && sameType.type !== "emergency")) {
     c = sameType;
     brief = followUp(c, res, u, text);
-  } else if (mostRecentGuestCase && (u.caseType === "followup" || u.caseType === "compensation" || (u.caseType === "info" && !isPureInfo))) {
+  } else if (!hazard && mostRecentGuestCase && (u.caseType === "followup" || u.caseType === "compensation" || (u.caseType === "info" && !isPureInfo))) {
     c = mostRecentGuestCase;
     brief = followUp(c, res, u, text);
   } else if (!mostRecentGuestCase && recentlyClosed?.compensation?.offeredEur && (u.caseType === "compensation" || u.asks.includes("refund"))) {
@@ -507,7 +515,7 @@ export async function handleGuestMessage(resId: string, text: string, opts: { at
     brief = { handover: false, say: [`Of course. We already refunded ${c.compensation!.offeredEur} EUR for the time without ${c.type === "wifi" ? "internet" : "the service"}, you will see it on your booking within a few days. Sorry again for the trouble.`] };
   } else if (u.caseType === "followup") {
     brief = infoBrief(res, u, text);
-  } else if (u.source === "decision" && (u.confidence ?? 1) < UNSURE && !["info", "followup"].includes(u.caseType)) {
+  } else if (!hazard && u.source === "decision" && (u.confidence ?? 1) < UNSURE && !["info", "followup"].includes(u.caseType)) {
     // calibrated, not guessed: when the triage is unsure, a person decides (and sees the model's top guesses)
     const r = startCase("unclear", res, u, text);
     c = r.c;

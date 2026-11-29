@@ -117,8 +117,72 @@ function compensationTask(c: Case, res: any, nights: number, severity: keyof typ
   });
 }
 
+// ---------------------------------------------------------------- safety first
+// Danger to people beats every other playbook, for every guest, scripted or not.
+const HAZARD = {
+  gas: /\bgas\b[^.?!]{0,30}\b(smell|smells|leak|leaking)|\b(smell|smells|smelling)\b[^.?!]{0,20}\bgas\b|gas ?leak|gasgeruch|riecht nach gas|odeur de gaz|olor a gas|huele a gas|odore di gas|puzza di gas/i,
+  fire: /\bfire\b|\bflames?\b|\bbrennt\b|\bfeuer\b|incendie|\bfuego\b|incendio|full of smoke|smoke (is )?(coming|everywhere)|\brauch\b/i,
+  co: /carbon monoxide|kohlenmonoxid|\bco[- ]?(alarm|melder)\b/i,
+  water: /\bflood(ed|ing)?\b|burst pipe|pipe (has )?burst|rohrbruch|überschwemm|water everywhere|wasser überall|inondation|inundaci|allagat/i,
+  electric: /\bsparks?\b|\bfunken\b|electric shock|stromschlag|burning smell|smells? (like|of) burning|brandgeruch|smoke from the (socket|plug|outlet)/i,
+};
+export const EMERGENCY_RX = new RegExp(Object.values(HAZARD).map((r) => r.source).join("|"), "i");
+
+const EMERGENCY: PlaybookDef = {
+  key: "emergency",
+  name: "Emergency: gas, fire, smoke, flooding",
+  group: "Safety",
+  scope: "unit",
+  basePriority: "urgent",
+  teams: ["central_ops", "pm"],
+  detect: EMERGENCY_RX,
+  description: "danger to people right now: smell of gas, fire or smoke, carbon monoxide, sparks, a burst pipe or flooding",
+  selfHelp: ["Safety instructions first, in the guest's language", "112 for fire brigade, police and ambulance"],
+  steps: [
+    { title: "Safety instructions to the guest at once (leave, 112)", team: "ai_agent" },
+    { title: "Call the guest within 5 minutes, stay on the line until everyone is safe", team: "central_ops" },
+    { title: "On-call PM sends help (gas emergency, plumber, electrician) and informs the owner", team: "pm" },
+  ],
+  escalation: ["Always urgent. Anyone hurt or in danger: 112 first, then the on-call PM"],
+  guestSteps: ["Safety first", "Arbio is calling you", "Help is on the way", "Safe again"],
+  neverDo: ["Ask the guest to troubleshoot", "Make the guest wait for an answer", "Talk about money before everyone is safe"],
+  tips: ["The AI never decides that it is safe. A person calls."],
+  closeWhen: "Everyone is safe, the cause is fixed, the owner is informed.",
+  sources: ["HOW_WE_WORK: safety first", "EU emergency number 112"],
+  open: ({ c, res, ru, text = "" }) => {
+    const hazard = (Object.keys(HAZARD) as (keyof typeof HAZARD)[]).find((k) => HAZARD[k].test(text)) || "other";
+    const what = { gas: "Smell of gas", fire: "Fire or smoke", co: "Carbon monoxide alarm", water: "Burst pipe or flooding", electric: "Sparks or burning smell", other: "Guest in danger" }[hazard];
+    c.title = `${what} · ${ru?.name}`;
+    addTaskTo(c, {
+      title: `Call ${guestName(res)} now and stay on the line until everyone is safe`,
+      team: "central_ops", kind: "call", due: due(5), rule: "emergency.call",
+      why: "Safety first: a person calls within 5 minutes, the AI never decides it is safe",
+    });
+    addTaskTo(c, {
+      title: hazard === "gas" ? "Gas: call the gas emergency line / fire brigade, then the owner"
+        : hazard === "water" ? "Send the on-call plumber, check the flat below, inform the owner"
+        : hazard === "electric" ? "Send an electrician, inform the owner"
+        : hazard === "fire" || hazard === "co" ? "Fire brigade informed? Go to the building, inform the owner"
+        : "Go to the guest or send help, inform the owner",
+      team: "pm", assignee: pmPerson(ru), kind: "visit", due: due(30), rule: "emergency.onsite",
+    });
+    guestUpdate(c, 1, "Arbio is calling you now.");
+    const call = "Our on-call colleague is calling you right now.";
+    const say: Record<string, string[]> = {
+      gas: ["Please leave the flat now and take everyone with you.", "Do not switch any lights or appliances on or off, do not use a lighter or matches, and do not ring doorbells.", "Once you are outside, call the fire brigade on 112.", call],
+      fire: ["Please leave the flat now, close the door behind you and do not use the lift.", "Call the fire brigade on 112 once you are outside.", call],
+      co: ["Please open the windows and leave the flat now with everyone.", "Call 112 from outside, especially if anyone feels dizzy or has a headache.", call],
+      water: ["If you can do it safely, close the main water valve (often under the kitchen sink or in the bathroom) and keep away from sockets near the water.", "Please do not worry about the damage, your safety comes first.", `${call} We are sending a plumber.`],
+      electric: ["Please do not touch the device or the socket. If you can safely reach the fuse box, switch off the fuse for that room.", "If there is smoke or fire, leave the flat and call 112.", call],
+      other: ["If anyone is in danger or hurt, please call 112 now.", call],
+    };
+    return { handover: true, say: say[hazard] };
+  },
+};
+
 // ---------------------------------------------------------------- the playbooks
 export const PLAYBOOKS: PlaybookDef[] = [
+  EMERGENCY,
   // ============================================================== HEATING, OWN BOILER
   {
     key: "heating_unit",
