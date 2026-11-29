@@ -9,7 +9,7 @@ All bodies are JSON. Errors return `{ "error": "message" }` with a 4xx/5xx statu
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
 | GET | `/api/health` | | `{ ok: true }` |
-| GET | `/api/integrations` | | Which partner integrations are live (Gemini models in use, Vonage, Gradium, Tavily), never keys |
+| GET | `/api/integrations` | | Which partner integrations are live (Gemini models in use, Vonage, Gradium, ClickHouse, optional Tavily), never keys |
 | GET | `/api/demo-guests` | | Demo list of reservations (in house, arriving, past) with open case counts |
 
 ## Staff authentication (Vonage Verify 2FA)
@@ -41,7 +41,7 @@ All bodies are JSON. Errors return `{ "error": "message" }` with a 4xx/5xx statu
 | GET | `/api/ops/state` | | Clock, all cases with tasks, activity feed, radar findings, prevented incidents, stats, replay status, teams |
 | GET | `/api/ops/stream` | | Server-Sent Events |
 | GET | `/api/ops/case/:id` | | `{ case, copilot, conversations }`. `copilot` = playbook steps, facts with source, conflicts, rules that apply, availability, look-up suggestions, compensation, triage, photos. |
-| POST | `/api/ops/case/:id/brief` | | `{ text, source }`: 4-line brief (Gemini 4 Neon) |
+| POST | `/api/ops/case/:id/brief` | | `{ text, source }`: 4-line brief (Gemini 4 Carbon) |
 | POST | `/api/ops/case/:id/draft` | `{ resId, instruction? }` | `{ text, translation?, source }`: reply draft in the guest's language |
 | POST | `/api/ops/case/:id/assist` | `{ transcript }` | `{ say[], lookups[], warnings[] }`: live call assist |
 | POST | `/api/ops/case/:id/send` | `{ resId, text }` | Sends a message to the guest as the logged-in colleague |
@@ -52,7 +52,7 @@ All bodies are JSON. Errors return `{ "error": "message" }` with a 4xx/5xx statu
 | GET | `/api/ops/photo/:id` | | Any guest photo |
 | GET | `/api/ops/insights` | | Baton time per team, open and overdue work per team, response times, AI share of replies, cases, prevented |
 | POST | `/api/ops/handover` | `{ hours }` | `{ counts, summary, items[] }`: shift handover (solved / contained / open), summary by Gemini 4 Neon |
-| POST | `/api/ops/lookup` | `{ query, caseId? }` | Tavily results (`disabled: true` without a key) |
+| POST | `/api/ops/lookup` | `{ query, caseId? }` | Optional Tavily results (`disabled: true` without a key, `limited: true` when the free quota is used up) |
 | POST | `/api/ops/clock` | `{ action: "play" \| "pause" \| "next" \| "advance" \| "to" \| "reset", minutes?, at?, autoStaff?, speed? }` | Replay status |
 | POST | `/api/ops/inbox/catch-up` | | `{ replied }`: the AI answers every guest waiting at 10:00 |
 | GET | `/api/ops/playbooks` | | All playbooks, global rules, teams, compensation limits |

@@ -6,10 +6,11 @@ import { useData } from "../lib/api";
 export default function Landing() {
   const { data: integ } = useData<any>("/api/integrations");
   const items = [
-    { k: "gemini", name: "Google Gemini", what: "Decision 1 triages every guest message as calibrated probabilities (low confidence → a person). Gemini 4 writes replies in the guest's language and runs the copilot.", on: integ?.gemini?.enabled, extra: integ?.gemini?.enabled ? `triage ${integ.gemini.decisionModel || "-"} · replies ${integ.gemini.fastModel} · copilot ${integ.gemini.model}` : undefined },
+    { k: "gemini", name: "Google Gemini", what: "Decision 1 triages every guest message as calibrated probabilities (low confidence → a person). Gemini 4 writes replies in the guest's language and runs the copilot.", on: integ?.gemini?.enabled, extra: integ?.gemini?.enabled ? `triage ${integ.gemini.decisionModel || "-"} · replies + copilot ${integ.gemini.fastModel} · handover ${integ.gemini.model}` : undefined },
     { k: "vonage", name: "Vonage Verify", what: "2FA for staff login and before the agent reveals a door or key box code to a guest.", on: integ?.vonage?.enabled },
     { k: "gradium", name: "Gradium voice", what: "Guests can talk to the agent: realtime speech-to-text and a natural voice back.", on: integ?.gradium?.enabled },
-    { k: "tavily", name: "Tavily", what: "The copilot looks things up: provider outages, emergency pharmacies, laundromats open on Sunday.", on: integ?.tavily?.enabled },
+    { k: "clickhouse", name: "ClickHouse", what: "Every case change, baton hand-over, message and triage is streamed in; Insights computes who held the baton with window functions.", on: integ?.clickhouse?.ready },
+    { k: "aikido", name: "Aikido", what: "Repository scanned for secrets, SAST, dependencies and licences. npm audit: 0 vulnerabilities.", on: true, extra: "static scan · repo arbio_final" },
   ];
   return (
     <div className="landing">

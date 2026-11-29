@@ -458,7 +458,7 @@ function Copilot({ data, now, onDraft }: { data: any; now: number; onDraft: (d: 
           ))}
         </div>
 
-        <Lookup c={c} suggestions={cp.lookups} />
+        {cp.lookupLive ? <Lookup c={c} suggestions={cp.lookups} /> : cp.lookups?.length > 0 && <WorthChecking items={cp.lookups} />}
 
         <div className="cp-block">
           <div className="label">Rules that apply</div>
@@ -509,6 +509,18 @@ function TriageBlock({ t }: { t: any }) {
         {sig.map(([k, p]: any) => <span key={k} className={`chip ${p > 0.5 ? "chip-amber" : ""}`}>{SIGNAL_LABEL[k] || k} {Math.round(p * 100)}%</span>)}
       </div>
       {t.confidence < 0.4 && <p className="tiny mt-8" style={{ color: "var(--amber)" }}>Below the hand-over threshold: a person decides.</p>}
+    </div>
+  );
+}
+
+/** Without a search key: the playbook's look-up ideas, each one click away in a new tab. */
+function WorthChecking({ items }: { items: string[] }) {
+  return (
+    <div className="cp-block">
+      <div className="label"><Search size={12} />Worth checking outside our data</div>
+      <div className="col mt-8" style={{ gap: 6 }}>
+        {items.map((s) => <a key={s} className="small" href={`https://www.google.com/search?q=${encodeURIComponent(s)}`} target="_blank" rel="noreferrer noopener">{s} ↗</a>)}
+      </div>
     </div>
   );
 }

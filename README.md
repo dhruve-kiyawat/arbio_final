@@ -72,7 +72,8 @@ Skipped events are counted as **incidents prevented**. Switch **auto-staff** off
 - **Gemini** (live core path, three models, one job each, see [`server/llm.ts`](server/llm.ts)):
   - **Gemini Decision 1** triages every guest message in about 0.3 s: playbook, language, urgency (0–3), mood and 10 yes/no signals (danger, child, health, wants to move, wants money back, says it's fixed …) as calibrated probabilities. Calibration is used as policy: below 40% confidence the case goes to a person with the model's top three guesses. It also reads photos (what, how severe, health risk, does it match the text).
   - **Gemini 4 Carbon** writes every guest reply (about 2–3 s) in the guest's language, using only the facts and promises in the playbook brief, and captions photos.
-  - **Gemini 4 Neon** runs the copilot: case brief, drafted replies with translation, live call assist, the shift handover.
+  - **Gemini 4 Carbon** also runs the live copilot (case brief, drafted replies with translation, live call assist): everything a colleague waits for comes back in about 3–5 s.
+  - **Gemini 4 Neon** writes the end-of-shift handover, where depth matters more than speed.
   - Models are picked automatically from your key's model list (overridable via `GEMINI_DECISION_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_MODEL`); without Gemini 4 access it falls back to the newest flash models, then to rules.
 - **Vonage Verify v2** (2FA): three triggers, each with delivery, verification and an access granted / denied result.
   1. Staff login: password, then an SMS code, then access.
@@ -81,7 +82,7 @@ Skipped events are counted as **incidents prevented**. Switch **auto-staff** off
 
   See [`server/integrations/vonage.ts`](server/integrations/vonage.ts).
 - **Gradium** (voice): **Call Arbio** is a hands-free phone call in the browser. The microphone streams to Gradium's realtime STT WebSocket (short-lived token, the API key stays on the server), turn-taking uses Gradium's voice-activity signal, the reply streams back through Gradium's TTS WebSocket (first audio in ~0.3 s, played chunk by chunk), and the guest can **interrupt** the AI just by talking. The voice matches the guest's language. The copilot uses the same stream for live call assist. See [`web/src/lib/voice.ts`](web/src/lib/voice.ts).
-- **Tavily**: the copilot's look-ups (provider outages, emergency pharmacies, family hotels) and the guest agent's own look-ups (a laundromat open on Sunday for the football kits).
+- **ClickHouse** (Layer 3 analytics): every case change, baton hand-over, message, Decision 1 triage and prevented incident is streamed into `baton.events` (MergeTree, batched JSONEachRow over HTTPS). Insights asks ClickHouse who held the baton and for how long (a `leadInFrame` window over each case's hand-overs) and how sure the AI was. Each world reset gets its own `run_id`. See [`server/integrations/clickhouse.ts`](server/integrations/clickhouse.ts).
 - **Aikido / security**:
   - `npm audit`: **0 vulnerabilities** (dependencies pinned to exact, patched versions).
   - Helmet with a strict CSP, rate limits, and input length limits (64 kB JSON; only the photo route takes up to 4 MB, images checked by type and size, served only to their owner or staff).
@@ -96,12 +97,13 @@ Every integration has a fallback, so the app runs with an empty `.env`: rule-bas
 
 | Partner | What it does in Baton | Where |
 |---|---|---|
-| **Google Gemini** | **Decision 1** triages every message and photo (calibrated probabilities); **Gemini 4 Carbon** writes guest replies and photo captions; **Gemini 4 Neon** runs the copilot, drafts and the shift handover | `server/llm.ts`, `server/agent.ts`, `server/vision.ts`, `server/copilot.ts` |
+| **Google Gemini** | **Decision 1** triages every message and photo (calibrated probabilities); **Gemini 4 Carbon** writes guest replies, photo captions and the live copilot (brief, drafts, call assist); **Gemini 4 Neon** writes the shift handover | `server/llm.ts`, `server/agent.ts`, `server/vision.ts`, `server/copilot.ts` |
 | **Vonage** | Verify v2 2FA: staff login, before any door / key box code, step-up on compensation above limits; SMS first, then a voice call | `server/integrations/vonage.ts` |
 | **Gradium** | Realtime speech-to-text and streaming text-to-speech for the hands-free **Call Arbio** line and live call assist | `web/src/lib/voice.ts`, `server/integrations/gradium.ts` |
 | **Aikido** | Security scan of this repository; dependencies pinned and patched (`npm audit`: 0) | whole repo |
-| **Tavily** | Copilot look-ups (outages, pharmacies, hotels) and the agent's own look-ups (laundromat open on Sunday). Uses `TAVILY_API_KEY`, else Tavily's keyless mode (rate-limited per network) | `server/integrations/tavily.ts` |
 | **ClickHouse** | Event log of every case change, baton hand-over, guest message and Decision 1 triage (batched JSONEachRow over HTTPS). Insights computes baton time per team with window functions and the triage-confidence distribution in ClickHouse. Live when `CLICKHOUSE_URL` is set | `server/integrations/clickhouse.ts` |
+
+Optional, not claimed: **Tavily** web look-ups for the copilot (provider outages, pharmacies, hotels) are built in [`server/integrations/tavily.ts`](server/integrations/tavily.ts) and switch on with `TAVILY_API_KEY`. Without a key the panel says so and nothing else changes.
 
 ## Setup and installation
 
@@ -134,7 +136,7 @@ npm run dev                 # API on :8787, app on http://localhost:5173
 | `STAFF_2FA_PHONE`, `GUEST_2FA_PHONE` | Vonage 2FA | E.164 without `+`, e.g. `4915112345678` (the data pack's numbers are fake). On a Vonage trial these must be verified test numbers |
 | `VONAGE_VOICE_FALLBACK` | optional (default `1`) | `0` = SMS only, no voice call |
 | `GRADIUM_API_KEY` | Voice | The browser only ever gets short-lived tokens |
-| `TAVILY_API_KEY` | Look-ups | Free at app.tavily.com. Without it, keyless mode (rate-limited) |
+| `TAVILY_API_KEY` | Optional look-ups | Without it the look-up panel is off |
 | `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DATABASE` | Event log + Insights | ClickHouse Cloud: Connect → HTTPS endpoint (port 8443). Database and table are created on start |
 | `STAFF_PASSWORD` | Login | Default `arbio-demo` (demo only) |
 | `SESSION_SECRET` | Production | Signs the session cookie |
@@ -198,7 +200,7 @@ server/
   vision.ts           guest photos: Decision 1 questions + Gemini 4 caption
   insights.ts         baton analytics and the shift handover
   availability.ts     calendar, relocation search in HOW_WE_WORK order
-  integrations/       vonage, tavily, gradium
+  integrations/       vonage, gradium, clickhouse, tavily (optional)
 web/src/
   pages/GuestPage.tsx Arbio reservation page + chat/voice sheet
   pages/ops/*         cases + copilot, board, radar, replay, insights, playbook, field app

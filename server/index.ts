@@ -193,6 +193,15 @@ app.get("/api/demo-guests", (_req, res) => {
 });
 
 // ---------------------------------------------------------------- guest API (layer 1)
+/** What a guest calls their own problem. Internal playbook names stay internal. */
+const GUEST_TITLE: Record<string, string> = {
+  heating_unit: "Heating and hot water", building_outage: "Heating and hot water", access: "Getting into your flat",
+  mould: "Damp and mould", not_clean: "Cleaning", broken_item: "Something that is broken", parking: "Parking",
+  turnover: "Check-in and check-out time", smoke_detector: "Smoke detector", extension: "Extending your stay",
+  wifi: "Internet", noise: "House rules", pests: "Your stay and refund", compensation: "Your feedback",
+  pets: "Bringing a pet", item_request: "Items for your stay", unclear: "Your message", info: "Your question",
+};
+
 function guestView(resId: string) {
   const r = resById(resId)!;
   const ru = resolveUnit(r.unitResourceId)!;
@@ -212,7 +221,7 @@ function guestView(resId: string) {
     },
     houseRules: ru.houseRules?.checkOutInstructions || [],
     messages: (conv?.messages || []).map((m: any) => ({ id: m.id, body: m.body, incoming: m.isIncoming, by: m.isIncoming ? "you" : m.sentBy || "Arbio", at: m.date, ai: m.sentBy === "Baton AI", photos: (m.attachments || []).filter((a: any) => typeof a === "string" && a.startsWith("photo:")).map((a: string) => a.slice(6)), described: (m.attachments || []).filter((a: any) => typeof a === "object" && a?.description).map((a: any) => a.description) })),
-    trackers: cases.map((c) => ({ caseId: c.id, title: PB[c.type]?.name?.split(" (")[0] || c.title, steps: c.guest!.steps, current: c.guest!.current, message: c.guest!.message, updatedAt: c.guest!.updatedAt, closed: c.status === "closed" || c.status === "fixed" })),
+    trackers: cases.map((c) => ({ caseId: c.id, title: GUEST_TITLE[c.type] || PB[c.type]?.name?.split(" (")[0] || c.title, steps: c.guest!.steps, current: c.guest!.current, message: c.guest!.message, updatedAt: c.guest!.updatedAt, closed: c.status === "closed" || c.status === "fixed" })),
     verification: v && !v.verifiedAt && v.startedAt ? { pending: true, to: v.to, demo: !!v.demoCode, demoCode: v.demoCode } : null,
     now: world.now,
   };

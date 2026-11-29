@@ -1,9 +1,10 @@
 // Tavily: the copilot "looks things up" in the outside world the data pack does not cover:
 // provider outages, emergency pharmacies, laundromats open on Sunday, family hotels nearby.
-// With TAVILY_API_KEY we use the account; without it, Tavily's keyless mode (rate-limited, free).
+// Optional. With TAVILY_API_KEY we use the account; TAVILY_KEYLESS=1 tries Tavily's keyless mode
+// (shared daily cap); otherwise it is off and nothing waits on it.
 const cache = new Map<string, { at: number; data: any }>();
 
-export const tavilyMode = () => (process.env.TAVILY_API_KEY ? "key" : process.env.TAVILY_KEYLESS === "0" ? "off" : "keyless");
+export const tavilyMode = () => (process.env.TAVILY_API_KEY ? "key" : process.env.TAVILY_KEYLESS === "1" ? "keyless" : "off");
 export const tavilyEnabled = () => tavilyMode() !== "off";
 
 export async function tavilySearch(query: string) {

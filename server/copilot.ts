@@ -7,6 +7,7 @@ import { PB, type Brief } from "./playbook/playbooks.js";
 import { TEAMS, GLOBAL_RULES, COMPENSATION } from "./playbook/ontology.js";
 import { llmText, llmJSON, llmStatus, type Tier } from "./llm.js";
 import { historyText, guestLanguage, LANG_NAME, FORMAL } from "./agent.js";
+import { tavilyEnabled } from "./integrations/tavily.js";
 
 export function copilotFor(c: Case) {
   const pb = PB[c.type];
@@ -46,6 +47,7 @@ export function copilotFor(c: Case) {
     rules,
     availability,
     lookups: pb?.lookups ? pb.lookups({ c, res, ru: ru || undefined }) : [],
+    lookupLive: tavilyEnabled(),
     draftBriefs: drafts,
     compensation: c.compensation ? { ...c.compensation, limits: COMPENSATION } : null,
     triage: c.facts.triage || null,
@@ -72,6 +74,7 @@ export async function caseBrief(c: Case): Promise<{ text: string; source: string
       "You brief a colleague from Arbio Guest Communication who takes over a case. 4 short lines: 1) what happened (with times), 2) what was tried/done, 3) what the guest wants and their mood, 4) the single most important next move and the main risk. Plain text, no markdown, no greeting. Use only the facts given.",
       `CASE ${c.id}: ${c.title}\nSummary: ${c.summary}\nFlags: ${c.flags.join(", ")}\nTimeline:\n${c.timeline.slice(-15).map((t) => `${hhmm(t.at)} ${t.actor}: ${t.text}`).join("\n")}\nOpen tasks:\n${tasksOf(c.id).filter((t) => !["done", "cancelled"].includes(t.status)).map((t) => `- ${t.title} [${TEAMS[t.team].label}${t.assignee ? `, ${t.assignee}` : ""}, ${t.status}]`).join("\n")}\nConversation:\n${c.primaryReservationId ? historyText(c.primaryReservationId, 10) : "(no guest chat)"}`,
       0.2,
+      "fast", // shown the moment a case opens: speed over depth
     );
     return { text, source: "gemini" };
   } catch {
@@ -79,7 +82,7 @@ export async function caseBrief(c: Case): Promise<{ text: string; source: string
   }
 }
 
-export async function draftReply(c: Case, resId: string, instruction?: string, tier: Tier = "smart"): Promise<{ text: string; translation?: string; source: string }> {
+export async function draftReply(c: Case, resId: string, instruction?: string, tier: Tier = "fast"): Promise<{ text: string; translation?: string; source: string }> {
   const res = resById(resId);
   const brief: Brief | undefined = c.facts.drafts?.[resId];
   const lang = guestLanguage(resId);
@@ -122,6 +125,7 @@ export async function liveAssist(c: Case, transcript: string) {
       `You are a live copilot for an Arbio Guest Communication colleague on a call with a guest. From the newest transcript, suggest: "say" (max 2 short sentences they could say next), "lookups" (max 2 web searches that would help right now), "warnings" (max 2 playbook guardrails relevant right now). Playbook: ${pb?.name}. Never do: ${pb?.neverDo.join("; ")}. Tips: ${pb?.tips.join(" ")}`,
       `Case: ${c.title}. Status: ${c.guest?.message}. Next: ${c.baton.reason}.\nTranscript (newest last):\n${transcript.slice(-1500)}`,
       { type: "object", properties: { say: { type: "array", items: { type: "string" } }, lookups: { type: "array", items: { type: "string" } }, warnings: { type: "array", items: { type: "string" } } }, required: ["say", "lookups", "warnings"] },
+      "fast", // live while the guest is on the phone
     );
     return { say: out.say.slice(0, 2), lookups: [...new Set([...out.lookups, ...rules.lookups])].slice(0, 3), warnings: [...new Set([...rules.warnings, ...out.warnings])].slice(0, 3), source: "gemini" };
   } catch {

@@ -4,8 +4,8 @@
 //
 // Three jobs, three models, picked automatically from what your key can use:
 //  - decide (Gemini Decision 1): triage of every guest message as calibrated probabilities (~0.3s)
-//  - fast   (Gemini 4 Carbon, else newest flash-lite): writes the guest's reply (~2-3s)
-//  - smart  (Gemini 4 Neon, else newest flash): the colleague's copilot, where quality counts
+//  - fast   (Gemini 4 Carbon, else newest flash-lite): guest replies and the live copilot (~2-5s)
+//  - smart  (Gemini 4 Neon, else newest flash): the shift handover, where depth counts more than speed
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
 export type Tier = "fast" | "smart";

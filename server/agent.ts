@@ -204,7 +204,8 @@ export function pushMessage(resId: string, body: string, from: { incoming: boole
 
 export function historyText(resId: string, n = 12) {
   const conv = convByRes(resId);
-  return (conv?.messages || []).slice(-n).map((m: any) => `[${m.date.slice(5, 16).replace("T", " ")}] ${m.isIncoming ? "GUEST" : m.sentBy || "Arbio"}: ${m.body}`).join("\n");
+  // always in Berlin time: the data pack stores +01:00 stamps, our own messages are UTC
+  return (conv?.messages || []).slice(-n).map((m: any) => { const t = new Date(m.date).getTime(); return `[${dayLabel(t)} ${hhmm(t)}] ${m.isIncoming ? "GUEST" : m.sentBy || "Arbio"}: ${m.body}`; }).join("\n");
 }
 
 // ---------------------------------------------------------------- reply writing
