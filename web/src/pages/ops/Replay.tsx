@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Play, Pause, SkipForward, CheckCircle2, XCircle, Circle, RotateCcw } from "lucide-react";
+import { Play, Pause, SkipForward, CheckCircle2, XCircle, Circle, RotateCcw, FastForward } from "lucide-react";
 import { useOps } from "./Shell";
 import { api, hhmm, dayShort, ymd } from "../../lib/api";
 import { useToast, Spinner } from "../../components/ui";
@@ -41,6 +41,7 @@ export default function Replay() {
         <div className="row wrap mt-24" style={{ gap: 10 }}>
           <button className="btn btn-primary" onClick={() => clock(r.playing ? "pause" : "play")}>{r.playing ? <Pause size={14} /> : <Play size={14} />}{r.playing ? "Pause" : "Play the day"}</button>
           <button className="btn btn-outline" onClick={() => clock("next")} disabled={!!busy}>{busy === "next" ? <Spinner /> : <SkipForward size={14} />}Next event</button>
+          <button className="btn btn-brand" onClick={() => clock("to", { at: "2026-11-29T12:00:00+01:00" })} disabled={!!busy} title="Plays every event up to Sunday 12:00 (takes a minute or two with live AI)">{busy === "to" ? <><Spinner />Running the day…</> : <><FastForward size={14} />Run to Sunday 12:00</>}</button>
           <select className="select" style={{ width: 160, height: 36, padding: "0 10px", borderRadius: 999 }} value={r.speed} onChange={(e) => clock("", { speed: Number(e.target.value) })}>
             {[10, 30, 60, 120].map((s) => <option key={s} value={s}>{s} min / second</option>)}
           </select>
